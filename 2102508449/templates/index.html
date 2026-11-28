@@ -13,8 +13,13 @@ body{margin:0;font:15px/1.6 var(--body);color:var(--ink);background:var(--bg);di
 h1,h2,h3{font-family:var(--display);margin:0 0 .4em;font-weight:400;letter-spacing:-.02em}
 aside{width:264px;background:#1e3328;color:#e5e9df;padding:28px 18px;position:sticky;top:0;height:100vh;flex-shrink:0}
 aside h1{color:#fff;font-size:28px;margin-bottom:2px}aside p{margin:0 0 34px;font-size:12px;color:#aebdb0;letter-spacing:.06em;text-transform:uppercase}
+aside{display:flex;flex-direction:column}
 nav button{display:block;width:100%;text-align:left;background:none;border:0;color:#d3ddd3;font:500 14px var(--body);padding:11px 13px;border-radius:9px;cursor:pointer;margin:3px 0;transition:background .18s,color .18s}
 nav button:hover{background:#2a4436}nav button.on{background:var(--lime);color:#1e3328;font-weight:700}
+.jimothy-note{margin-top:auto;padding:22px 10px 4px;color:#bbcabd;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.jimothy-stage{height:66px;margin-top:8px;position:relative;overflow:hidden;border-bottom:2px solid #829080}
+.jimothy-run{position:absolute;bottom:0;left:0;width:54px;height:54px;object-fit:contain;animation:jog 4s ease-in-out infinite alternate}
+@keyframes jog{from{left:0}to{left:calc(100% - 54px)}}
 main{flex:1;padding:58px clamp(24px,6vw,88px);max-width:1280px}
 section{display:none}section.on{display:block;animation:arrive .25s ease-out}@keyframes arrive{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}.workspace-block{margin-top:52px;padding-top:34px;border-top:1px solid var(--ln);scroll-margin-top:20px}
 section>h2{font-size:clamp(36px,4vw,52px);line-height:1.05;margin-bottom:12px}
@@ -34,6 +39,11 @@ textarea{min-height:190px;resize:vertical;line-height:1.7}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hint{color:var(--mut);font-size:13px}
 .scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.score-reaction{display:flex;align-items:center;gap:16px;padding:14px 18px;margin:6px 0 22px;background:#f4f6f0;border:1px solid var(--ln);border-radius:14px}
+.score-reaction img{display:block;width:94px;height:94px;object-fit:contain;flex:none}
+.score-reaction.low img{width:74px;height:104px}
+.score-reaction strong{font:22px var(--display);display:block}
+.score-reaction p{margin:3px 0 0;color:var(--mut);font-size:14px}
 .sc{border:1px solid var(--ln);border-radius:12px;padding:14px;background:#fff}
 .sc b{font-size:30px;font-family:var(--display);display:block;line-height:1.1}
 .sc span{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
@@ -53,7 +63,8 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .q{border:1px solid var(--ln);border-radius:12px;padding:18px;margin-bottom:12px;background:#fff}
 .rec{color:var(--bad);font-weight:500}
 @media(max-width:820px){body{flex-direction:column}aside{width:100%;height:auto;position:static;padding:16px 18px}aside p{margin-bottom:12px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{width:auto;padding:8px 10px}main{padding:34px 18px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:820px){.jimothy-note{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.jimothy-run{animation:none;left:calc(50% - 27px)}}
 </style>
 </head>
 <body>
@@ -68,6 +79,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
     <button data-t="dev">For developers</button>
     <button data-t="docs">API notes</button>
   </nav>
+  <div class="jimothy-note" aria-hidden="true">Jimothy’s speaking pace<div class="jimothy-stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/gifs/jimothy.png"><img class="jimothy-run" src="/static/gifs/jimothy.gif" alt="" width="240" height="240"></picture></div></div>
 </aside>
 <main>
 
@@ -207,9 +219,10 @@ const post=(u,d,btn,h={})=>call(u,{method:"POST",headers:{"Content-Type":"applic
 const showErr=(el,e)=>el.innerHTML=`<div class="err">${esc(e.message)}</div>`;
 
 function scores(s){return `<div class="scores">${Object.entries(s||{}).map(([k,v])=>`<div class="sc"><span>${esc(k.replace("_"," "))}</span><b>${v}</b><i><u style="width:${v}%"></u></i></div>`).join("")}</div>`}
+function scoreReaction(score){const n=Number(score);if(!Number.isFinite(n))return "";const low=n<60,high=n>=80;if(!low&&!high)return "";const mood=low?"low":"high",file=low?"low-score":"high-score",alt=low?"A black cat reacts to the score":"A cartoon cat tosses confetti";return `<div class="score-reaction ${mood}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/gifs/${file}.png"><img src="/static/gifs/${file}.gif" alt="${alt}" width="${low?338:498}" height="${low?480:498}" loading="lazy"></picture><div><strong>${low?"A rough take. Keep going.":"That landed. Cue confetti."}</strong><p>${low?"Pick one thing to work on and give it another run.":"Nice work. You’re building a strong, clear delivery."}</p></div></div>`}
 
 function rAnalyze(r){const m=r.metrics||{};
-  return scores(r.scores)+`<p>${esc(r.summary)}</p>
+  return scores(r.scores)+scoreReaction(r.scores?.overall)+`<p>${esc(r.summary)}</p>
   <h3>Delivery metrics</h3><table><tr><td>Words</td><td>${m.word_count}</td><td>Sentences</td><td>${m.sentence_count}</td></tr>
   <tr><td>Average sentence length</td><td>${m.avg_sentence_length} words</td><td>Vocabulary variety</td><td>${m.unique_word_ratio}</td></tr>
   <tr><td>Speaking pace</td><td>${m.words_per_minute?m.words_per_minute+" wpm (target 120 to 160)":"Enter speaking time to calculate"}</td><td>Filler words</td><td>${m.filler_total}${m.filler_total?" ("+Object.entries(m.filler_words).map(([k,v])=>`${esc(k)} x${v}`).join(", ")+")":""}</td></tr></table>
@@ -218,13 +231,13 @@ function rAnalyze(r){const m=r.metrics||{};
   <h3>Strengths</h3>${ul(r.strengths)}<h3>Areas to improve</h3>${ul(r.improvements)}
   <h3>Vocabulary upgrades</h3>${(r.vocabulary_upgrades||[]).map(v=>`<p><span class="tag">${esc(v.word)}</span> ${esc(v.better)}. <span class="hint">${esc(v.example)}</span></p>`).join("")}`}
 
-function rPresent(r){return scores(r.scores)+`<p>${esc(r.summary)}</p>
+function rPresent(r){return scores(r.scores)+scoreReaction(r.scores?.overall)+`<p>${esc(r.summary)}</p>
   <h3>Suggested opening</h3><div class="box">${esc(r.opening_suggestion)}</div>
   <h3>Slide plan</h3><table><tr><th>Slide</th><th>Title</th><th>Key point</th><th>Minutes</th></tr>${(r.slide_plan||[]).map(s=>`<tr><td>${s.slide}</td><td>${esc(s.title)}</td><td>${esc(s.key_point)}</td><td>${s.suggested_minutes}</td></tr>`).join("")}</table>
   <h3>Transitions</h3>${ul(r.transitions)}<h3>Closing</h3><div class="box">${esc(r.closing_suggestion)}</div>
   <h3>Delivery tips</h3>${ul(r.delivery_tips)}<h3>Likely audience questions</h3>${ul(r.likely_audience_questions)}`}
 
-function rEval(r){return scores(r.scores)+`<p>${esc(r.feedback)}</p><h3>Strengths</h3>${ul(r.strengths)}<h3>Areas to improve</h3>${ul(r.improvements)}<h3>Model answer</h3><div class="box">${esc(r.model_answer)}</div>`}
+function rEval(r){return scores(r.scores)+scoreReaction(r.scores?.overall)+`<p>${esc(r.feedback)}</p><h3>Strengths</h3>${ul(r.strengths)}<h3>Areas to improve</h3>${ul(r.improvements)}<h3>Model answer</h3><div class="box">${esc(r.model_answer)}</div>`}
 const renderers={analyze:rAnalyze,presentation:rPresent,evaluate:rEval};
 
 $("a-go").onclick=async e=>{const o=$("a-out");o.innerHTML="";
