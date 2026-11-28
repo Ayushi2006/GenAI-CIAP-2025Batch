@@ -92,6 +92,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
     <button data-t="dev">For developers</button>
     <button data-t="docs">API notes</button>
   </nav>
+  <button id="signout" class="btn sec" style="margin-top:18px">Sign out</button>
 </aside>
 <main>
 
@@ -238,7 +239,8 @@ async function call(url,opt={},btn){
     if(btn){btn.disabled=false;btn.textContent=btn.dataset.l;}
   }
 }
-const post=(u,d,btn,h={})=>call(u,{method:"POST",headers:{"Content-Type":"application/json",...h},body:JSON.stringify(d)},btn);
+const post=(u,d,btn,h={})=>call(u,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":"{{ csrf_token }}",...h},body:JSON.stringify(d)},btn);
+$("signout").onclick=async()=>{try{await call("/auth/logout",{method:"POST",headers:{"X-CSRF-Token":"{{ csrf_token }}"}});location.assign("/login")}catch(e){alert(e.message)}};
 const showErr=(el,e)=>el.innerHTML=`<div class="err">${esc(e.message)}</div>`;
 
 function scores(s){return `<div class="scores">${Object.entries(s||{}).map(([k,v])=>`<div class="sc"><span>${esc(k.replace("_"," "))}</span><b>${v}</b><i><u style="width:${v}%"></u></i></div>`).join("")}</div>`}

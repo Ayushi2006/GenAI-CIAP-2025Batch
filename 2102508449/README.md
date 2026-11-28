@@ -11,9 +11,11 @@ A web app that helps you practise speaking English. Built with Python (Flask) an
 
 ## How to run
 1. Install the needed packages: `pip install -r requirements.txt`
-2. Copy `.env.example` to `.env`, then add your Gemini key and a secret `ADMIN_TOKEN`
-   (get a free key at https://aistudio.google.com/apikey)
+2. Copy `.env.example` to `.env`. Set the Gemini key, `ADMIN_TOKEN`, `SESSION_SECRET`, and GitHub OAuth client ID/secret. Get a Gemini key at https://aistudio.google.com/apikey.
 3. Start the app: `python app.py`
 4. Open http://localhost:5000 in Chrome or Edge
 
 Full API details are on the "API reference" page inside the app.
+
+## GitHub sign-in
+Create a GitHub OAuth App and set its callback URL to `https://YOUR-VERCEL-DOMAIN/auth/callback`. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` (at least 32 random bytes), and `AUTH_REDIRECT_URI` in Vercel. Set `SESSION_COOKIE_SECURE=1` in production. The browser UI and its session history require GitHub sign-in; API v1 keeps using API keys.

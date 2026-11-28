@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in | Speakwell</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f2ec;color:#18221d;font:16px/1.6 "DM Sans",system-ui,sans-serif;padding:24px}.panel{width:min(100%,440px);padding:42px;background:#fffefa;border:1px solid #d9ddd3;border-radius:22px;box-shadow:0 18px 50px #26392a12;text-align:center}h1{font:42px "DM Serif Display",Georgia,serif;margin:0 0 8px}p{color:#69756d;margin:0 0 28px}.button{display:block;padding:13px 16px;background:#245b46;color:#fff;border-radius:10px;text-decoration:none;font-weight:700}.button:hover{background:#194633}.note{font-size:13px;margin:20px 0 0}
+</style>
+</head>
+<body><main class="panel"><h1>Speakwell<span style="color:#245b46">.</span></h1><p>Sign in to keep your practice private and saved to your account.</p>{% if configured %}<a class="button" href="/auth/login">Continue with GitHub</a>{% else %}<p class="note">Sign-in is not configured yet. Add the GitHub OAuth and session settings in Vercel.</p>{% endif %}</main></body>
+</html>

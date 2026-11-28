@@ -1,13 +1,34 @@
 import os, re, json, time, hmac, hashlib, secrets, sqlite3, tempfile, threading
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
 import requests
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, redirect, url_for, session
+from authlib.integrations.flask_client import OAuth
 from werkzeug.exceptions import HTTPException
 from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 app = Flask(__name__)
+app.secret_key = os.getenv("SESSION_SECRET")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "1").lower() not in ("0", "false", "no"),
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+    SESSION_REFRESH_EACH_REQUEST=False,
+)
+oauth = OAuth(app)
+github = None
+if os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"):
+    github = oauth.register(
+        name="github",
+        client_id=os.getenv("GITHUB_CLIENT_ID"),
+        client_secret=os.getenv("GITHUB_CLIENT_SECRET"),
+        access_token_url="https://github.com/login/oauth/access_token",
+        authorize_url="https://github.com/login/oauth/authorize",
+        api_base_url="https://api.github.com/",
+        client_kwargs={"scope": "read:user"},
+    )
 DB_PATH = os.getenv("DB_PATH", os.path.join(tempfile.gettempdir(), "speakwell.db"))
 MODEL = "automatic"
 API = "https://generativelanguage.googleapis.com/v1beta"
@@ -51,8 +72,11 @@ def init_db():
         CREATE TABLE IF NOT EXISTS keys(id INTEGER PRIMARY KEY, name TEXT, prefix TEXT, hash TEXT UNIQUE, created TEXT, revoked INTEGER DEFAULT 0, requests INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS hooks(id TEXT PRIMARY KEY, key_id INTEGER, url TEXT, events TEXT, secret TEXT, created TEXT);
         CREATE TABLE IF NOT EXISTS deliveries(id INTEGER PRIMARY KEY, hook_id TEXT, event TEXT, status INTEGER, created TEXT);
-        CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, key_id INTEGER, kind TEXT, summary TEXT, score REAL, result TEXT, created TEXT);
+        CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, key_id INTEGER, user_id TEXT, kind TEXT, summary TEXT, score REAL, result TEXT, created TEXT);
         """)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(history)")}
+        if "user_id" not in cols:
+            c.execute("ALTER TABLE history ADD COLUMN user_id TEXT")
 
 
 init_db()
@@ -366,7 +390,7 @@ def fire(key_id, event, payload):
 
 
 # ---------- Core ----------
-def run(kind, data, key_id=None):
+def run(kind, data, key_id=None, user_id=None):
     validate, prompt, event = KINDS[kind]
     clean = validate(data or {})
     result = gemini(prompt(clean))
@@ -381,19 +405,19 @@ def run(kind, data, key_id=None):
     )[:120]
     with db() as c:
         cur = c.execute(
-            "INSERT INTO history(key_id,kind,summary,score,result,created) VALUES(?,?,?,?,?,?)",
-            (key_id, kind, summary, score, json.dumps(result), now()),
+            "INSERT INTO history(key_id,user_id,kind,summary,score,result,created) VALUES(?,?,?,?,?,?,?)",
+            (key_id, user_id, kind, summary, score, json.dumps(result), now()),
         )
     result["id"] = cur.lastrowid
     fire(key_id, event, {"id": result["id"], "kind": kind, "result": result})
     return result
 
 
-def history(key_id):
+def history(key_id, user_id=None):
     with db() as c:
         rows = c.execute(
-            "SELECT id,kind,summary,score,created FROM history WHERE key_id IS ? ORDER BY id DESC LIMIT 50",
-            (key_id,),
+            "SELECT id,kind,summary,score,created FROM history WHERE key_id IS ? AND user_id IS ? ORDER BY id DESC LIMIT 50",
+            (key_id, user_id),
         ).fetchall()
     items = [dict(r) for r in rows]
     scores = [i["score"] for i in items if i["score"] is not None]
@@ -489,28 +513,78 @@ def body():
 
 
 # ---------- Web UI routes (same-origin, no key) ----------
+def current_user():
+    user_id = session.get("user_id")
+    if not user_id:
+        raise ApiError(401, "login_required", "Sign in to continue.")
+    return user_id
+
+
+@app.get("/login")
+def login_page():
+    return render_template("login.html", configured=bool(github and app.secret_key))
+
+
+@app.get("/auth/login")
+def auth_login():
+    if not github or not app.secret_key:
+        return render_template("login.html", configured=False), 503
+    redirect_uri = os.getenv("AUTH_REDIRECT_URI") or url_for("auth_callback", _external=True)
+    return github.authorize_redirect(redirect_uri)
+
+
+@app.get("/auth/callback")
+def auth_callback():
+    if not github or not app.secret_key:
+        return render_template("login.html", configured=False), 503
+    github.authorize_access_token()
+    profile = github.get("user").json()
+    if not profile.get("id"):
+        raise ApiError(403, "invalid_account", "GitHub did not return a valid account.")
+    session.clear()
+    session.permanent = True
+    session["user_id"] = "github:" + str(profile["id"])
+    session["csrf_token"] = secrets.token_urlsafe(32)
+    return redirect(url_for("index"))
+
+
+@app.post("/auth/logout")
+def auth_logout():
+    current_user()
+    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+        raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
+    session.clear()
+    return jsonify(ok=True)
+
+
 @app.get("/")
 def index():
-    return render_template("index.html", model=MODEL, rate=RATE_LIMIT)
+    if not session.get("user_id"):
+        return redirect(url_for("login_page"))
+    return render_template("index.html", model=MODEL, rate=RATE_LIMIT, csrf_token=session["csrf_token"])
 
 
 @app.post("/ui/<kind>")
 def ui_run(kind):
+    user_id = current_user()
+    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+        raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
     if kind not in KINDS:
         raise ApiError(404, "not_found", "Unknown operation.")
-    return jsonify(run(kind, body()))
+    return jsonify(run(kind, body(), user_id=user_id))
 
 
 @app.get("/ui/history")
 def ui_history():
-    return jsonify(history(None))
+    return jsonify(history(None, current_user()))
 
 
 @app.get("/ui/history/<int:hid>")
 def ui_history_item(hid):
+    user_id = current_user()
     with db() as c:
         r = c.execute(
-            "SELECT * FROM history WHERE id=? AND key_id IS NULL", (hid,)
+            "SELECT * FROM history WHERE id=? AND key_id IS NULL AND user_id=?", (hid, user_id)
         ).fetchone()
     if not r:
         raise ApiError(404, "not_found", "Session not found.")
