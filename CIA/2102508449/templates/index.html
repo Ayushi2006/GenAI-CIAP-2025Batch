@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speakwell | English Communication and Presentation Practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1b2a41;--mut:#5b6678;--bg:#eef1f5;--sf:#fff;--ln:#d5dbe3;--ac:#0b5c6b;--ac2:#e3f0f2;--bad:#9a3412;--ok:#166534}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;min-height:100vh}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;margin:0 0 .4em;font-weight:600}
+aside{width:248px;background:var(--ink);color:#d9e1ec;padding:28px 18px;position:sticky;top:0;height:100vh;flex-shrink:0}
+aside h1{color:#fff;font-size:24px;margin-bottom:2px}aside p{margin:0 0 28px;font-size:13px;color:#9fb0c6}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:10px 12px;border-radius:4px;cursor:pointer;border-left:3px solid transparent}
+nav button:hover{background:#26395a}nav button.on{background:#26395a;color:#fff;border-left-color:#6cc4d3}
+main{flex:1;padding:36px 44px;max-width:1040px}
+section{display:none}section.on{display:block}
+.lead{color:var(--mut);max-width:62ch;margin:0 0 22px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:6px;padding:22px;margin-bottom:18px}
+label{display:block;font-weight:500;margin:0 0 4px;font-size:14px}
+input,select,textarea{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--ln);border-radius:4px;background:#fff;color:var(--ink)}
+textarea{min-height:170px;resize:vertical}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:14px}
+.f{margin-bottom:14px}
+.btn{font:inherit;font-weight:500;background:var(--ac);color:#fff;border:0;border-radius:4px;padding:10px 18px;cursor:pointer}
+.btn:hover{background:#094955}.btn:disabled{opacity:.55;cursor:wait}
+.btn.sec{background:#fff;color:var(--ac);border:1px solid var(--ac)}.btn.sec:hover{background:var(--ac2)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hint{color:var(--mut);font-size:13px}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:18px}
+.sc{border:1px solid var(--ln);border-radius:4px;padding:10px 12px}
+.sc b{font-size:26px;font-family:"Source Serif 4",serif;display:block;line-height:1.1}
+.sc span{font-size:12.5px;color:var(--mut);text-transform:capitalize}
+.sc i{display:block;height:4px;background:var(--ln);margin-top:6px}.sc i u{display:block;height:100%;background:var(--ac)}
+.out h3{margin-top:18px;font-size:17px}
+.out ul{margin:.3em 0 .8em;padding-left:20px}
+.pair{border-left:3px solid var(--ac);background:#f6f9fb;padding:9px 13px;margin:8px 0}
+.pair .o{color:var(--bad);text-decoration:line-through}.pair .c{color:var(--ok);font-weight:500}
+.box{background:#f6f9fb;border:1px solid var(--ln);padding:12px 14px;border-radius:4px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--ln);vertical-align:top}
+th{color:var(--mut);font-weight:500}
+.err{background:#fdf0ea;border:1px solid #e9b8a1;color:var(--bad);padding:10px 14px;border-radius:4px;margin-top:12px}
+.tag{display:inline-block;background:var(--ac2);color:var(--ac);padding:1px 8px;border-radius:3px;font-size:12.5px;margin:0 6px 4px 0}
+pre{background:#14213a;color:#dce6f2;padding:14px;border-radius:4px;overflow:auto;font-size:13px;line-height:1.5}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.q{border:1px solid var(--ln);border-radius:4px;padding:14px;margin-bottom:12px}
+.rec{color:var(--bad);font-weight:500}
+@media(max-width:820px){body{flex-direction:column}aside{width:100%;height:auto;position:static;padding:16px}aside p{margin-bottom:10px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{width:auto;border-left:0}main{padding:20px 16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Speakwell</h1><p>English communication and presentation practice</p>
+  <nav id="nav">
+    <button data-t="analyze" class="on">Speech and text analysis</button>
+    <button data-t="present">Presentation coach</button>
+    <button data-t="practice">Question practice</button>
+    <button data-t="sessions">Session history</button>
+    <button data-t="dev">Developer access</button>
+    <button data-t="docs">API reference</button>
+  </nav>
+</aside>
+<main>
+
+<section id="analyze" class="on">
+  <h2>Speech and text analysis</h2>
+  <p class="lead">Paste or dictate what you plan to say. You receive grammar corrections, a clearer rewrite, vocabulary upgrades and delivery metrics such as pace and filler words.</p>
+  <div class="card">
+    <div class="row">
+      <div><label for="a-ctx">Context</label><select id="a-ctx"><option>speech</option><option>presentation</option><option>interview</option><option>email</option><option>conversation</option></select></div>
+      <div><label for="a-dur">Speaking time in seconds (optional)</label><input id="a-dur" type="number" min="0" placeholder="Used to calculate words per minute"></div>
+    </div>
+    <div class="f"><label for="a-text">Your text</label><textarea id="a-text" placeholder="Type, paste, or use the microphone to dictate at least 20 characters."></textarea></div>
+    <div class="bar"><button class="btn" id="a-go">Analyse</button><button class="btn sec" id="a-mic" type="button">Start dictation</button><span class="hint" id="a-mich"></span></div>
+    <div id="a-out" class="out"></div>
+  </div>
+</section>
+
+<section id="present">
+  <h2>Presentation coach</h2>
+  <p class="lead">Submit your outline or script. The coach reviews structure and audience fit, proposes a timed slide plan, transitions and questions you may be asked.</p>
+  <div class="card">
+    <div class="row">
+      <div><label for="p-topic">Topic</label><input id="p-topic" placeholder="e.g. Quarterly product roadmap"></div>
+      <div><label for="p-aud">Audience</label><input id="p-aud" placeholder="e.g. Senior management"></div>
+      <div><label for="p-dur">Duration in minutes</label><input id="p-dur" type="number" min="1" max="120" value="5"></div>
+    </div>
+    <div class="f"><label for="p-out">Outline or script</label><textarea id="p-out"></textarea></div>
+    <button class="btn" id="p-go">Review presentation</button>
+    <div id="p-res" class="out"></div>
+  </div>
+</section>
+
+<section id="practice">
+  <h2>Question practice</h2>
+  <p class="lead">Generate realistic questions for a scenario, then answer one and receive a scored evaluation with a model answer.</p>
+  <div class="card">
+    <div class="row">
+      <div><label for="q-sc">Scenario</label><select id="q-sc"><option>job interview</option><option>presentation Q&amp;A</option><option>group discussion</option><option>client meeting</option><option>academic viva</option></select></div>
+      <div><label for="q-lv">English level</label><select id="q-lv"><option>beginner</option><option selected>intermediate</option><option>advanced</option></select></div>
+      <div><label for="q-n">Number of questions</label><select id="q-n"><option>2</option><option selected>3</option><option>5</option></select></div>
+      <div><label for="q-tp">Topic focus (optional)</label><input id="q-tp" placeholder="e.g. machine learning"></div>
+    </div>
+    <button class="btn" id="q-go">Generate questions</button>
+    <div id="q-list" class="out"></div>
+  </div>
+  <div class="card" id="ev-card" hidden>
+    <h3>Your answer</h3>
+    <div class="box" id="ev-q" style="margin-bottom:12px"></div>
+    <textarea id="ev-a" placeholder="Write or dictate your answer."></textarea>
+    <div class="bar" style="margin-top:12px"><button class="btn" id="ev-go">Evaluate answer</button><button class="btn sec" id="ev-mic" type="button">Start dictation</button></div>
+    <div id="ev-out" class="out"></div>
+  </div>
+</section>
+
+<section id="sessions">
+  <h2>Session history</h2>
+  <p class="lead">Your recent practice sessions and average overall score.</p>
+  <div class="card"><div id="h-sum" class="hint"></div><div id="h-list"></div><div id="h-detail" class="out"></div></div>
+</section>
+
+<section id="dev">
+  <h2>Developer access</h2>
+  <p class="lead">Create API keys and register webhooks so external applications can use Speakwell. Key creation requires the server admin token.</p>
+  <div class="card">
+    <h3>Create API key</h3>
+    <div class="row"><div><label for="k-adm">Admin token</label><input id="k-adm" type="password" autocomplete="off"></div><div><label for="k-name">Key name</label><input id="k-name" placeholder="e.g. Placement portal"></div></div>
+    <div class="bar"><button class="btn" id="k-new">Create key</button><button class="btn sec" id="k-list">List keys</button></div>
+    <div id="k-out"></div>
+  </div>
+  <div class="card">
+    <h3>Webhooks</h3>
+    <div class="row"><div><label for="w-key">API key</label><input id="w-key" type="password" autocomplete="off" placeholder="sk_sw_..."></div><div><label for="w-url">Endpoint URL</label><input id="w-url" placeholder="https://example.com/hooks/speakwell"></div></div>
+    <div class="bar"><button class="btn" id="w-new">Register webhook</button><button class="btn sec" id="w-list">List webhooks</button><button class="btn sec" id="w-del">Deliveries</button></div>
+    <div id="w-out"></div>
+  </div>
+</section>
+
+<section id="docs">
+  <h2>API reference</h2>
+  <p class="lead">Base URL: <code id="base"></code>. All requests and responses use JSON. Model in use: <code>{{ model }}</code>. Rate limit: {{ rate }} requests per minute per key.</p>
+  <div class="card out">
+    <h3>Authentication</h3>
+    <p>Send your key in the <code>X-API-Key</code> header (or <code>Authorization: Bearer</code>). Keys are stored as SHA-256 hashes and shown once at creation. Key management endpoints use the <code>X-Admin-Token</code> header.</p>
+    <h3>Endpoints</h3>
+    <table>
+      <tr><th>Method and path</th><th>Purpose</th><th>Key fields</th></tr>
+      <tr><td><code>POST /api/v1/analyze</code></td><td>Analyse speech or text</td><td>text, context, duration_seconds</td></tr>
+      <tr><td><code>POST /api/v1/presentation</code></td><td>Review a presentation plan</td><td>topic, audience, duration_minutes, outline</td></tr>
+      <tr><td><code>POST /api/v1/question</code></td><td>Generate practice questions</td><td>scenario, level, count, topic</td></tr>
+      <tr><td><code>POST /api/v1/evaluate</code></td><td>Evaluate an answer</td><td>question, answer</td></tr>
+      <tr><td><code>GET /api/v1/history</code></td><td>List the key's sessions</td><td></td></tr>
+      <tr><td><code>POST /api/v1/webhooks</code></td><td>Register a webhook</td><td>url, events (optional)</td></tr>
+      <tr><td><code>GET /api/v1/webhooks</code></td><td>List webhooks</td><td></td></tr>
+      <tr><td><code>DELETE /api/v1/webhooks/{id}</code></td><td>Remove a webhook</td><td></td></tr>
+      <tr><td><code>POST /api/v1/webhooks/{id}/test</code></td><td>Send a test delivery</td><td></td></tr>
+      <tr><td><code>GET /api/v1/webhooks/deliveries</code></td><td>Recent delivery log</td><td></td></tr>
+      <tr><td><code>POST/GET/DELETE /api/v1/keys</code></td><td>Manage keys (admin token)</td><td>name</td></tr>
+      <tr><td><code>GET /api/v1/health</code></td><td>Service status (no key)</td><td></td></tr>
+    </table>
+    <h3>Example request</h3>
+<pre>curl -X POST <span class="b"></span>/api/v1/analyze \
+  -H "X-API-Key: sk_sw_your_key" -H "Content-Type: application/json" \
+  -d '{"text":"Me and my team has completed the project yesterday.","context":"interview"}'</pre>
+    <h3>Webhooks</h3>
+    <p>Events: <code>analysis.completed</code>, <code>presentation.completed</code>, <code>question.generated</code>, <code>evaluation.completed</code>, <code>webhook.test</code>. Each delivery is a JSON POST <code>{"event","created","data"}</code> with headers <code>X-Speakwell-Event</code> and <code>X-Speakwell-Signature: sha256=&lt;HMAC of the raw body using your webhook secret&gt;</code>. Respond with any 2xx status to confirm receipt.</p>
+    <h3>Status codes</h3>
+    <table>
+      <tr><td>200 / 201 / 204</td><td>Success, created, deleted</td></tr>
+      <tr><td>400</td><td>Invalid JSON or field validation failure</td></tr>
+      <tr><td>401 / 403</td><td>Missing or invalid credentials / revoked key or disabled admin</td></tr>
+      <tr><td>404 / 405</td><td>Unknown resource or method</td></tr>
+      <tr><td>429</td><td>Rate limit or Gemini quota reached</td></tr>
+      <tr><td>502 / 503</td><td>Upstream model failure / server not configured</td></tr>
+    </table>
+    <p>Errors use the shape <code>{"error":{"code":"...","message":"..."}}</code>.</p>
+  </div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ul=a=>a&&a.length?"<ul>"+a.map(x=>`<li>${esc(x)}</li>`).join("")+"</ul>":"<p class='hint'>None</p>";
+$("base").textContent=location.origin;document.querySelectorAll(".b").forEach(e=>e.textContent=location.origin);
+
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("#nav button,section").forEach(e=>e.classList.remove("on"));
+  b.classList.add("on");$(b.dataset.t).classList.add("on");if(b.dataset.t==="sessions")loadHist();});
+
+async function call(url,opt={},btn){
+  if(btn){btn.disabled=true;btn.dataset.l=btn.textContent;btn.textContent="Working...";}
+  try{const r=await fetch(url,opt);const j=r.status===204?{}:await r.json();
+    if(!r.ok)throw new Error(j.error?.message||"Request failed");return j;}
+  finally{if(btn){btn.disabled=false;btn.textContent=btn.dataset.l;}}
+}
+const post=(u,d,btn,h={})=>call(u,{method:"POST",headers:{"Content-Type":"application/json",...h},body:JSON.stringify(d)},btn);
+const showErr=(el,e)=>el.innerHTML=`<div class="err">${esc(e.message)}</div>`;
+
+function scores(s){return `<div class="scores">${Object.entries(s||{}).map(([k,v])=>`<div class="sc"><span>${esc(k.replace("_"," "))}</span><b>${v}</b><i><u style="width:${v}%"></u></i></div>`).join("")}</div>`}
+
+function rAnalyze(r){const m=r.metrics||{};
+  return scores(r.scores)+`<p>${esc(r.summary)}</p>
+  <h3>Delivery metrics</h3><table><tr><td>Words</td><td>${m.word_count}</td><td>Sentences</td><td>${m.sentence_count}</td></tr>
+  <tr><td>Average sentence length</td><td>${m.avg_sentence_length} words</td><td>Vocabulary variety</td><td>${m.unique_word_ratio}</td></tr>
+  <tr><td>Speaking pace</td><td>${m.words_per_minute?m.words_per_minute+" wpm (target 120 to 160)":"Enter speaking time to calculate"}</td><td>Filler words</td><td>${m.filler_total}${m.filler_total?" ("+Object.entries(m.filler_words).map(([k,v])=>`${esc(k)} x${v}`).join(", ")+")":""}</td></tr></table>
+  <h3>Corrections</h3>${(r.corrections||[]).map(c=>`<div class="pair"><span class="o">${esc(c.original)}</span><br><span class="c">${esc(c.corrected)}</span><br><span class="hint">${esc(c.explanation)}</span></div>`).join("")||"<p class='hint'>No corrections needed.</p>"}
+  <h3>Improved version</h3><div class="box">${esc(r.improved_version)}</div>
+  <h3>Strengths</h3>${ul(r.strengths)}<h3>Areas to improve</h3>${ul(r.improvements)}
+  <h3>Vocabulary upgrades</h3>${(r.vocabulary_upgrades||[]).map(v=>`<p><span class="tag">${esc(v.word)}</span> ${esc(v.better)}. <span class="hint">${esc(v.example)}</span></p>`).join("")}`}
+
+function rPresent(r){return scores(r.scores)+`<p>${esc(r.summary)}</p>
+  <h3>Suggested opening</h3><div class="box">${esc(r.opening_suggestion)}</div>
+  <h3>Slide plan</h3><table><tr><th>Slide</th><th>Title</th><th>Key point</th><th>Minutes</th></tr>${(r.slide_plan||[]).map(s=>`<tr><td>${s.slide}</td><td>${esc(s.title)}</td><td>${esc(s.key_point)}</td><td>${s.suggested_minutes}</td></tr>`).join("")}</table>
+  <h3>Transitions</h3>${ul(r.transitions)}<h3>Closing</h3><div class="box">${esc(r.closing_suggestion)}</div>
+  <h3>Delivery tips</h3>${ul(r.delivery_tips)}<h3>Likely audience questions</h3>${ul(r.likely_audience_questions)}`}
+
+function rEval(r){return scores(r.scores)+`<p>${esc(r.feedback)}</p><h3>Strengths</h3>${ul(r.strengths)}<h3>Areas to improve</h3>${ul(r.improvements)}<h3>Model answer</h3><div class="box">${esc(r.model_answer)}</div>`}
+const renderers={analyze:rAnalyze,presentation:rPresent,evaluate:rEval};
+
+$("a-go").onclick=async e=>{const o=$("a-out");o.innerHTML="";
+  try{const r=await post("/ui/analyze",{text:$("a-text").value,context:$("a-ctx").value,duration_seconds:$("a-dur").value},e.target);o.innerHTML=rAnalyze(r)}catch(x){showErr(o,x)}};
+$("p-go").onclick=async e=>{const o=$("p-res");o.innerHTML="";
+  try{const r=await post("/ui/presentation",{topic:$("p-topic").value,audience:$("p-aud").value||"General audience",duration_minutes:$("p-dur").value,outline:$("p-out").value},e.target);o.innerHTML=rPresent(r)}catch(x){showErr(o,x)}};
+$("q-go").onclick=async e=>{const o=$("q-list");o.innerHTML="";
+  try{const r=await post("/ui/question",{scenario:$("q-sc").value,level:$("q-lv").value,count:$("q-n").value,topic:$("q-tp").value},e.target);
+    o.innerHTML=r.questions.map((q,i)=>`<div class="q"><b>${esc(q.question)}</b><p class="hint">Tests: ${esc(q.purpose)}. ${esc(q.tip)}</p>${(q.sample_phrases||[]).map(p=>`<span class="tag">${esc(p)}</span>`).join("")}<div style="margin-top:8px"><button class="btn sm sec" data-i="${i}">Answer this question</button></div></div>`).join("");
+    o.querySelectorAll("button").forEach(b=>b.onclick=()=>{$("ev-card").hidden=false;$("ev-q").textContent=r.questions[b.dataset.i].question;$("ev-a").value="";$("ev-out").innerHTML="";$("ev-card").scrollIntoView({behavior:"smooth"})});
+  }catch(x){showErr(o,x)}};
+$("ev-go").onclick=async e=>{const o=$("ev-out");o.innerHTML="";
+  try{o.innerHTML=rEval(await post("/ui/evaluate",{question:$("ev-q").textContent,answer:$("ev-a").value},e.target))}catch(x){showErr(o,x)}};
+
+async function loadHist(){try{const h=await call("/ui/history");
+  $("h-sum").textContent=h.count?`${h.count} sessions. Average overall score: ${h.average_score??"n/a"}`:"No sessions yet. Complete an analysis or review to see it here.";
+  $("h-list").innerHTML=h.count?`<table><tr><th>Date</th><th>Type</th><th>Input</th><th>Score</th><th></th></tr>${h.items.map(i=>`<tr><td>${esc(i.created.replace("T"," ").slice(0,16))}</td><td>${esc(i.kind)}</td><td>${esc(i.summary)}</td><td>${i.score??"-"}</td><td><button class="btn sm sec" data-id="${i.id}">View</button></td></tr>`).join("")}</table>`:"";
+  $("h-list").querySelectorAll("button").forEach(b=>b.onclick=async()=>{const d=await call("/ui/history/"+b.dataset.id);
+    const r=d.result;$("h-detail").innerHTML="<h3>Session result</h3>"+(d.kind==="question"?r.questions.map(q=>`<div class="q"><b>${esc(q.question)}</b></div>`).join(""):renderers[d.kind](r))})}catch(x){showErr($("h-list"),x)}}
+
+// Dictation (Web Speech API; supported in Chrome and Edge)
+function dictate(btn,target,note){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){btn.disabled=true;btn.textContent="Dictation unavailable";return}
+  let rec=null,t0=0;btn.onclick=()=>{
+    if(rec){rec.stop();return}
+    rec=new SR();rec.lang="en-US";rec.continuous=true;rec.interimResults=false;t0=Date.now();
+    rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)target.value+=(target.value?" ":"")+e.results[i][0].transcript.trim()};
+    rec.onend=()=>{rec=null;btn.textContent="Start dictation";if(note){$("a-dur").value=Math.round((Date.now()-t0)/1000);note.textContent="Speaking time recorded."}};
+    rec.start();btn.textContent="Stop dictation";if(note)note.textContent="Listening..."}}
+dictate($("a-mic"),$("a-text"),$("a-mich"));dictate($("ev-mic"),$("ev-a"),null);
+
+// Developer
+$("k-new").onclick=async e=>{const o=$("k-out");try{const r=await post("/api/v1/keys",{name:$("k-name").value},e.target,{"X-Admin-Token":$("k-adm").value});
+  o.innerHTML=`<div class="box" style="margin-top:12px">Key: <b>${esc(r.api_key)}</b>\n${esc(r.note)}</div>`}catch(x){showErr(o,x)}};
+$("k-list").onclick=async e=>{const o=$("k-out");try{const r=await call("/api/v1/keys",{headers:{"X-Admin-Token":$("k-adm").value}},e.target);
+  o.innerHTML=`<table style="margin-top:12px"><tr><th>ID</th><th>Name</th><th>Prefix</th><th>Requests</th><th>Status</th><th></th></tr>${r.keys.map(k=>`<tr><td>${k.id}</td><td>${esc(k.name)}</td><td>${esc(k.prefix)}</td><td>${k.requests}</td><td>${k.revoked?"Revoked":"Active"}</td><td>${k.revoked?"":`<button class="btn sm sec" data-id="${k.id}">Revoke</button>`}</td></tr>`).join("")}</table>`;
+  o.querySelectorAll("button").forEach(b=>b.onclick=async()=>{await call("/api/v1/keys/"+b.dataset.id,{method:"DELETE",headers:{"X-Admin-Token":$("k-adm").value}});$("k-list").click()})}catch(x){showErr(o,x)}};
+const wh=()=>({"X-API-Key":$("w-key").value});
+$("w-new").onclick=async e=>{const o=$("w-out");try{const r=await post("/api/v1/webhooks",{url:$("w-url").value},e.target,wh());
+  o.innerHTML=`<div class="box" style="margin-top:12px">Webhook ${esc(r.id)} registered.\nSigning secret: <b>${esc(r.secret)}</b>\nStore it now to verify signatures.</div>`}catch(x){showErr(o,x)}};
+$("w-list").onclick=async e=>{const o=$("w-out");try{const r=await call("/api/v1/webhooks",{headers:wh()},e.target);
+  o.innerHTML=`<table style="margin-top:12px"><tr><th>ID</th><th>URL</th><th>Events</th><th></th></tr>${r.webhooks.map(w=>`<tr><td>${w.id}</td><td>${esc(w.url)}</td><td>${w.events.length} events</td><td><button class="btn sm sec" data-t="${w.id}">Test</button> <button class="btn sm sec" data-d="${w.id}">Delete</button></td></tr>`).join("")}</table>`;
+  o.querySelectorAll("[data-t]").forEach(b=>b.onclick=async()=>{try{const r=await post(`/api/v1/webhooks/${b.dataset.t}/test`,{},b,wh());b.textContent=r.delivered?"Delivered":"Failed ("+r.remote_status+")"}catch(x){showErr(o,x)}});
+  o.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await call("/api/v1/webhooks/"+b.dataset.d,{method:"DELETE",headers:wh()});$("w-list").click()})}catch(x){showErr(o,x)}};
+$("w-del").onclick=async e=>{const o=$("w-out");try{const r=await call("/api/v1/webhooks/deliveries",{headers:wh()},e.target);
+  o.innerHTML=r.deliveries.length?`<table style="margin-top:12px"><tr><th>Time</th><th>Webhook</th><th>Event</th><th>Remote status</th></tr>${r.deliveries.map(d=>`<tr><td>${esc(d.created.replace("T"," "))}</td><td>${d.hook_id}</td><td>${esc(d.event)}</td><td>${d.status||"unreachable"}</td></tr>`).join("")}</table>`:"<p class='hint'>No deliveries yet.</p>"}catch(x){showErr(o,x)}};
+</script>
+</body>
+</html>

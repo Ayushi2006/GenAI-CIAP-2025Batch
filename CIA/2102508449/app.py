@@ -1,0 +1,635 @@
+import os, re, json, time, hmac, hashlib, secrets, sqlite3, tempfile, threading
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+import requests
+from flask import Flask, request, jsonify, render_template
+from werkzeug.exceptions import HTTPException
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+app = Flask(__name__)
+DB_PATH = os.getenv("DB_PATH", os.path.join(tempfile.gettempdir(), "speakwell.db"))
+MODEL = (os.getenv("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+API = "https://generativelanguage.googleapis.com/v1beta"
+RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "30"))
+EVENTS = {
+    "analysis.completed",
+    "presentation.completed",
+    "question.generated",
+    "evaluation.completed",
+}
+FILLERS = [
+    "um",
+    "uh",
+    "er",
+    "ah",
+    "like",
+    "you know",
+    "basically",
+    "actually",
+    "literally",
+    "sort of",
+    "kind of",
+    "i mean",
+]
+
+
+class ApiError(Exception):
+    def __init__(self, status, code, message):
+        self.status, self.code, self.message = status, code, message
+
+
+def db():
+    c = sqlite3.connect(DB_PATH)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def init_db():
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS keys(id INTEGER PRIMARY KEY, name TEXT, prefix TEXT, hash TEXT UNIQUE, created TEXT, revoked INTEGER DEFAULT 0, requests INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS hooks(id TEXT PRIMARY KEY, key_id INTEGER, url TEXT, events TEXT, secret TEXT, created TEXT);
+        CREATE TABLE IF NOT EXISTS deliveries(id INTEGER PRIMARY KEY, hook_id TEXT, event TEXT, status INTEGER, created TEXT);
+        CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, key_id INTEGER, kind TEXT, summary TEXT, score REAL, result TEXT, created TEXT);
+        """)
+
+
+init_db()
+now = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
+sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
+
+
+# ---------- Gemini ----------
+def _call(model, key, prompt):
+    return requests.post(
+        f"{API}/models/{model}:generateContent",
+        headers={"x-goog-api-key": key},
+        timeout=55,
+        json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "temperature": 0.4,
+            },
+        },
+    )
+
+
+def _pick_model(key):
+    """Find a usable Flash model for this key when the configured one returns 404."""
+    try:
+        r = requests.get(
+            f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=15
+        )
+        names = [
+            m["name"].split("/", 1)[1]
+            for m in r.json().get("models", [])
+            if "generateContent" in m.get("supportedGenerationMethods", [])
+        ]
+    except (requests.RequestException, ValueError, KeyError):
+        return None
+    bad = ("image", "tts", "live", "audio", "thinking", "exp", "embedding", "robotics")
+    good = [n for n in names if "flash" in n and not any(b in n for b in bad)]
+    return (good or names or [None])[0]
+
+
+def gemini(prompt):
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise ApiError(
+            503, "gemini_not_configured", "GEMINI_API_KEY is not set on the server."
+        )
+    models = [m for m in (MODEL, os.getenv("GEMINI_FALLBACK_MODEL")) if m]
+    r = None
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        for attempt in range(3):
+            try:
+                r = requests.post(
+                    url,
+                    headers={"x-goog-api-key": key},
+                    timeout=40,
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {
+                            "responseMimeType": "application/json",
+                            "temperature": 0.4,
+                        },
+                    },
+                )
+            except requests.RequestException:
+                raise ApiError(
+                    502, "upstream_unreachable", "Could not reach the Gemini API."
+                )
+            if r.status_code in (429, 500, 503) and attempt < 2:
+                time.sleep(2 * (attempt + 1))
+                continue
+            break
+        if r.status_code == 200:
+            break
+    if r.status_code in (429, 503):
+        raise ApiError(
+            503, "model_busy", "Gemini is busy right now. Please try again in a minute."
+        )
+    if r.status_code != 200:
+        raise ApiError(
+            502, "upstream_error", f"Gemini API returned status {r.status_code}."
+        )
+    try:
+        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        return json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip()).strip())
+    except (KeyError, IndexError, ValueError):
+        raise ApiError(
+            502, "bad_upstream_response", "The model returned an unreadable response."
+        )
+
+
+# ---------- Prompts ----------
+ROLE = "You are an expert English communication coach for non-native and native speakers. Respond with JSON only, no commentary. Scores are integers 0-100."
+
+
+def p_analyze(d):
+    return f"""{ROLE}
+Context: {d['context']}. Evaluate the user's text.
+Return JSON: {{"scores":{{"grammar":int,"vocabulary":int,"clarity":int,"fluency":int,"tone":int,"overall":int}},
+"summary":"2 sentence assessment","corrections":[{{"original":"","corrected":"","explanation":""}}],
+"improved_version":"full rewritten text, same meaning","strengths":["..."],"improvements":["..."],"vocabulary_upgrades":[{{"word":"","better":"","example":""}}]}}
+Limit corrections to the 8 most important.
+TEXT:
+\"\"\"{d['text']}\"\"\""""
+
+
+def p_presentation(d):
+    return f"""{ROLE}
+Review this presentation plan. Topic: {d['topic']}. Audience: {d['audience']}. Time: {d['duration_minutes']} minutes.
+Return JSON: {{"scores":{{"structure":int,"audience_fit":int,"clarity":int,"engagement":int,"overall":int}},
+"summary":"2 sentence assessment","opening_suggestion":"a stronger opening line","slide_plan":[{{"slide":int,"title":"","key_point":"","suggested_minutes":number}}],
+"transitions":["phrases to link sections"],"closing_suggestion":"","delivery_tips":["..."],"likely_audience_questions":["..."]}}
+OUTLINE OR SCRIPT:
+\"\"\"{d['outline']}\"\"\""""
+
+
+def p_question(d):
+    return f"""{ROLE}
+Generate {d['count']} realistic practice questions for the scenario "{d['scenario']}" at {d['level']} English level.
+Topic focus: {d['topic'] or 'general'}.
+Return JSON: {{"questions":[{{"question":"","purpose":"what this tests","tip":"how to approach it","sample_phrases":["useful phrases"]}}]}}"""
+
+
+def p_evaluate(d):
+    return f"""{ROLE}
+Evaluate the answer to this practice question as a coach. Question: "{d['question']}"
+Return JSON: {{"scores":{{"relevance":int,"structure":int,"grammar":int,"confidence":int,"overall":int}},
+"feedback":"3 sentence assessment","strengths":["..."],"improvements":["..."],"model_answer":"a strong sample answer of similar length"}}
+ANSWER:
+\"\"\"{d['answer']}\"\"\""""
+
+
+def metrics(text, seconds):
+    words = re.findall(r"[A-Za-z']+", text)
+    sents = [s for s in re.split(r"[.!?]+", text) if s.strip()]
+    low = " " + " ".join(w.lower() for w in words) + " "
+    fill = {f: low.count(f" {f} ") for f in FILLERS if low.count(f" {f} ")}
+    m = {
+        "word_count": len(words),
+        "sentence_count": len(sents),
+        "avg_sentence_length": round(len(words) / max(len(sents), 1), 1),
+        "unique_word_ratio": round(
+            len({w.lower() for w in words}) / max(len(words), 1), 2
+        ),
+        "filler_words": fill,
+        "filler_total": sum(fill.values()),
+    }
+    if seconds:
+        m["words_per_minute"] = round(len(words) / (seconds / 60))
+    return m
+
+
+# ---------- Validation ----------
+def s(d, k, lo=1, hi=8000, default=None):
+    v = d.get(k, default)
+    if not isinstance(v, str):
+        raise ApiError(
+            400, "invalid_request", f"'{k}' is required and must be a string."
+        )
+    v = v.strip()
+    if not lo <= len(v) <= hi:
+        raise ApiError(
+            400, "invalid_request", f"'{k}' must be between {lo} and {hi} characters."
+        )
+    return v
+
+
+def num(d, k, default, lo, hi):
+    try:
+        v = float(d.get(k, default) or default)
+    except (TypeError, ValueError):
+        raise ApiError(400, "invalid_request", f"'{k}' must be a number.")
+    if not lo <= v <= hi:
+        raise ApiError(400, "invalid_request", f"'{k}' must be between {lo} and {hi}.")
+    return v
+
+
+def v_analyze(d):
+    ctx = d.get("context", "speech")
+    if ctx not in ("speech", "presentation", "interview", "email", "conversation"):
+        raise ApiError(
+            400,
+            "invalid_request",
+            "'context' must be speech, presentation, interview, email or conversation.",
+        )
+    return {
+        "text": s(d, "text", 20, 8000),
+        "context": ctx,
+        "duration_seconds": num(d, "duration_seconds", 0, 0, 7200),
+    }
+
+
+def v_presentation(d):
+    return {
+        "topic": s(d, "topic", 3, 200),
+        "audience": s(d, "audience", 2, 200, "General audience"),
+        "duration_minutes": num(d, "duration_minutes", 5, 1, 120),
+        "outline": s(d, "outline", 30, 8000),
+    }
+
+
+def v_question(d):
+    sc = d.get("scenario", "job interview")
+    if sc not in (
+        "job interview",
+        "presentation Q&A",
+        "group discussion",
+        "client meeting",
+        "academic viva",
+    ):
+        raise ApiError(400, "invalid_request", "Unsupported 'scenario'.")
+    lv = d.get("level", "intermediate")
+    if lv not in ("beginner", "intermediate", "advanced"):
+        raise ApiError(
+            400,
+            "invalid_request",
+            "'level' must be beginner, intermediate or advanced.",
+        )
+    return {
+        "scenario": sc,
+        "level": lv,
+        "count": int(num(d, "count", 3, 1, 5)),
+        "topic": str(d.get("topic", ""))[:200],
+    }
+
+
+def v_evaluate(d):
+    return {"question": s(d, "question", 5, 500), "answer": s(d, "answer", 10, 6000)}
+
+
+KINDS = {
+    "analyze": (v_analyze, p_analyze, "analysis.completed"),
+    "presentation": (v_presentation, p_presentation, "presentation.completed"),
+    "question": (v_question, p_question, "question.generated"),
+    "evaluate": (v_evaluate, p_evaluate, "evaluation.completed"),
+}
+
+
+# ---------- Webhooks ----------
+def deliver(hook, event, payload):
+    body = json.dumps({"event": event, "created": now(), "data": payload})
+    sig = hmac.new(hook["secret"].encode(), body.encode(), hashlib.sha256).hexdigest()
+    try:
+        status = requests.post(
+            hook["url"],
+            data=body,
+            timeout=5,
+            headers={
+                "Content-Type": "application/json",
+                "X-Speakwell-Event": event,
+                "X-Speakwell-Signature": f"sha256={sig}",
+            },
+        ).status_code
+    except requests.RequestException:
+        status = 0
+    with db() as c:
+        c.execute(
+            "INSERT INTO deliveries(hook_id,event,status,created) VALUES(?,?,?,?)",
+            (hook["id"], event, status, now()),
+        )
+
+
+def fire(key_id, event, payload):
+    if not key_id:
+        return
+    with db() as c:
+        hooks = [
+            dict(h)
+            for h in c.execute("SELECT * FROM hooks WHERE key_id=?", (key_id,))
+            if event in h["events"].split(",")
+        ]
+    threads = [
+        threading.Thread(target=deliver, args=(h, event, payload)) for h in hooks
+    ]
+    [t.start() for t in threads]
+    [
+        t.join(timeout=6) for t in threads
+    ]  # serverless: finish before the function freezes
+
+
+# ---------- Core ----------
+def run(kind, data, key_id=None):
+    validate, prompt, event = KINDS[kind]
+    clean = validate(data or {})
+    result = gemini(prompt(clean))
+    if kind == "analyze":
+        result["metrics"] = metrics(clean["text"], clean["duration_seconds"])
+    score = (result.get("scores") or {}).get("overall")
+    summary = (
+        clean.get("text")
+        or clean.get("outline")
+        or clean.get("answer")
+        or clean.get("scenario")
+    )[:120]
+    with db() as c:
+        cur = c.execute(
+            "INSERT INTO history(key_id,kind,summary,score,result,created) VALUES(?,?,?,?,?,?)",
+            (key_id, kind, summary, score, json.dumps(result), now()),
+        )
+    result["id"] = cur.lastrowid
+    fire(key_id, event, {"id": result["id"], "kind": kind, "result": result})
+    return result
+
+
+def history(key_id):
+    with db() as c:
+        rows = c.execute(
+            "SELECT id,kind,summary,score,created FROM history WHERE key_id IS ? ORDER BY id DESC LIMIT 50",
+            (key_id,),
+        ).fetchall()
+    items = [dict(r) for r in rows]
+    scores = [i["score"] for i in items if i["score"] is not None]
+    return {
+        "items": items,
+        "count": len(items),
+        "average_score": round(sum(scores) / len(scores), 1) if scores else None,
+    }
+
+
+_hits = {}
+
+
+def authenticate():
+    raw = (
+        request.headers.get("X-API-Key")
+        or request.headers.get("Authorization", "").replace("Bearer ", "", 1).strip()
+    )
+    if not raw:
+        raise ApiError(
+            401, "missing_api_key", "Provide your key in the X-API-Key header."
+        )
+    with db() as c:
+        k = c.execute("SELECT * FROM keys WHERE hash=?", (sha(raw),)).fetchone()
+        if not k:
+            raise ApiError(401, "invalid_api_key", "The API key is not valid.")
+        if k["revoked"]:
+            raise ApiError(403, "revoked_api_key", "This API key has been revoked.")
+        c.execute("UPDATE keys SET requests=requests+1 WHERE id=?", (k["id"],))
+    window = [t for t in _hits.get(k["id"], []) if time.time() - t < 60]
+    if len(window) >= RATE_LIMIT:
+        raise ApiError(
+            429, "rate_limited", f"Limit is {RATE_LIMIT} requests per minute."
+        )
+    _hits[k["id"]] = window + [time.time()]
+    return k["id"]
+
+
+def admin_only():
+    token = os.getenv("ADMIN_TOKEN")
+    if not token:
+        raise ApiError(
+            403, "admin_disabled", "ADMIN_TOKEN is not configured on the server."
+        )
+    if not hmac.compare_digest(request.headers.get("X-Admin-Token", ""), token):
+        raise ApiError(401, "invalid_admin_token", "Admin token is incorrect.")
+
+
+@app.errorhandler(ApiError)
+def on_api_error(e):
+    return jsonify(error={"code": e.code, "message": e.message}), e.status
+
+
+@app.errorhandler(404)
+def nf(_):
+    return jsonify(error={"code": "not_found", "message": "Resource not found."}), 404
+
+
+@app.errorhandler(405)
+def na(_):
+    return (
+        jsonify(error={"code": "method_not_allowed", "message": "Method not allowed."}),
+        405,
+    )
+
+
+@app.errorhandler(Exception)
+def on_err(e):
+    if isinstance(e, HTTPException):
+        return (
+            jsonify(
+                error={
+                    "code": (e.name or "error").lower().replace(" ", "_"),
+                    "message": e.description,
+                }
+            ),
+            e.code,
+        )
+    app.logger.exception(e)
+    return (
+        jsonify(
+            error={"code": "internal_error", "message": "Unexpected server error."}
+        ),
+        500,
+    )
+
+
+def body():
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        raise ApiError(400, "invalid_json", "Request body must be a JSON object.")
+    return d
+
+
+# ---------- Web UI routes (same-origin, no key) ----------
+@app.get("/")
+def index():
+    return render_template("index.html", model=MODEL, rate=RATE_LIMIT)
+
+
+@app.post("/ui/<kind>")
+def ui_run(kind):
+    if kind not in KINDS:
+        raise ApiError(404, "not_found", "Unknown operation.")
+    return jsonify(run(kind, body()))
+
+
+@app.get("/ui/history")
+def ui_history():
+    return jsonify(history(None))
+
+
+@app.get("/ui/history/<int:hid>")
+def ui_history_item(hid):
+    with db() as c:
+        r = c.execute(
+            "SELECT * FROM history WHERE id=? AND key_id IS NULL", (hid,)
+        ).fetchone()
+    if not r:
+        raise ApiError(404, "not_found", "Session not found.")
+    return jsonify(
+        {
+            "id": r["id"],
+            "kind": r["kind"],
+            "created": r["created"],
+            "result": json.loads(r["result"]),
+        }
+    )
+
+
+# ---------- Public API v1 ----------
+@app.get("/api/v1/health")
+def health():
+    return jsonify(
+        status="ok",
+        model=MODEL,
+        gemini_configured=bool(os.getenv("GEMINI_API_KEY")),
+        time=now(),
+    )
+
+
+@app.post("/api/v1/keys")
+def create_key():
+    admin_only()
+    name = s(body(), "name", 2, 80)
+    raw = "sk_sw_" + secrets.token_urlsafe(32)
+    with db() as c:
+        cur = c.execute(
+            "INSERT INTO keys(name,prefix,hash,created) VALUES(?,?,?,?)",
+            (name, raw[:12], sha(raw), now()),
+        )
+    return (
+        jsonify(
+            id=cur.lastrowid,
+            name=name,
+            api_key=raw,
+            note="Store this key now. It cannot be shown again.",
+        ),
+        201,
+    )
+
+
+@app.get("/api/v1/keys")
+def list_keys():
+    admin_only()
+    with db() as c:
+        rows = c.execute(
+            "SELECT id,name,prefix,created,revoked,requests FROM keys ORDER BY id DESC"
+        ).fetchall()
+    return jsonify(keys=[dict(r) for r in rows])
+
+
+@app.delete("/api/v1/keys/<int:kid>")
+def revoke_key(kid):
+    admin_only()
+    with db() as c:
+        n = c.execute("UPDATE keys SET revoked=1 WHERE id=?", (kid,)).rowcount
+    if not n:
+        raise ApiError(404, "not_found", "Key not found.")
+    return "", 204
+
+
+@app.post("/api/v1/<kind>")
+def api_run(kind):
+    if kind not in KINDS:
+        raise ApiError(404, "not_found", "Unknown operation.")
+    kid = authenticate()
+    return jsonify(run(kind, body(), kid))
+
+
+@app.get("/api/v1/history")
+def api_history():
+    return jsonify(history(authenticate()))
+
+
+@app.post("/api/v1/webhooks")
+def add_hook():
+    kid = authenticate()
+    d = body()
+    url = s(d, "url", 8, 500)
+    u = urlparse(url)
+    if u.scheme not in ("https", "http") or not u.netloc:
+        raise ApiError(400, "invalid_request", "'url' must be a valid http(s) URL.")
+    events = d.get("events") or sorted(EVENTS)
+    if not isinstance(events, list) or not set(events) <= EVENTS:
+        raise ApiError(
+            400, "invalid_request", f"'events' must be a subset of {sorted(EVENTS)}."
+        )
+    hid, secret = "wh_" + secrets.token_hex(6), "whsec_" + secrets.token_urlsafe(24)
+    with db() as c:
+        c.execute(
+            "INSERT INTO hooks VALUES(?,?,?,?,?,?)",
+            (hid, kid, url, ",".join(events), secret, now()),
+        )
+    return jsonify(id=hid, url=url, events=events, secret=secret), 201
+
+
+@app.get("/api/v1/webhooks")
+def list_hooks():
+    kid = authenticate()
+    with db() as c:
+        rows = c.execute(
+            "SELECT id,url,events,created FROM hooks WHERE key_id=?", (kid,)
+        ).fetchall()
+    return jsonify(
+        webhooks=[{**dict(r), "events": r["events"].split(",")} for r in rows]
+    )
+
+
+@app.delete("/api/v1/webhooks/<hid>")
+def del_hook(hid):
+    kid = authenticate()
+    with db() as c:
+        n = c.execute("DELETE FROM hooks WHERE id=? AND key_id=?", (hid, kid)).rowcount
+    if not n:
+        raise ApiError(404, "not_found", "Webhook not found.")
+    return "", 204
+
+
+@app.get("/api/v1/webhooks/deliveries")
+def deliveries():
+    kid = authenticate()
+    with db() as c:
+        rows = c.execute(
+            "SELECT d.hook_id,d.event,d.status,d.created FROM deliveries d JOIN hooks h ON h.id=d.hook_id WHERE h.key_id=? ORDER BY d.id DESC LIMIT 50",
+            (kid,),
+        ).fetchall()
+    return jsonify(deliveries=[dict(r) for r in rows])
+
+
+@app.post("/api/v1/webhooks/<hid>/test")
+def test_hook(hid):
+    kid = authenticate()
+    with db() as c:
+        h = c.execute(
+            "SELECT * FROM hooks WHERE id=? AND key_id=?", (hid, kid)
+        ).fetchone()
+    if not h:
+        raise ApiError(404, "not_found", "Webhook not found.")
+    deliver(dict(h), "webhook.test", {"message": "Test delivery from Speakwell"})
+    with db() as c:
+        st = c.execute(
+            "SELECT status FROM deliveries WHERE hook_id=? ORDER BY id DESC LIMIT 1",
+            (hid,),
+        ).fetchone()["status"]
+    return jsonify(delivered=200 <= st < 300, remote_status=st)
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000")), debug=False)
