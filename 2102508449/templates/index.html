@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Speakwell | English Communication and Presentation Practice</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <style>
@@ -16,10 +17,6 @@ aside h1{color:#fff;font-size:28px;margin-bottom:2px}aside p{margin:0 0 34px;fon
 aside{display:flex;flex-direction:column}
 nav button{display:block;width:100%;text-align:left;background:none;border:0;color:#d3ddd3;font:500 14px var(--body);padding:11px 13px;border-radius:9px;cursor:pointer;margin:3px 0;transition:background .18s,color .18s}
 nav button:hover{background:#2a4436}nav button.on{background:var(--lime);color:#1e3328;font-weight:700}
-.jimothy-note{margin-top:auto;padding:22px 10px 4px;color:#bbcabd;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
-.jimothy-stage{height:66px;margin-top:8px;position:relative;overflow:hidden;border-bottom:2px solid #829080}
-.jimothy-run{position:absolute;bottom:0;left:0;width:54px;height:54px;object-fit:contain;mix-blend-mode:multiply;animation:jog 4s ease-in-out infinite alternate}
-@keyframes jog{from{left:0}to{left:calc(100% - 54px)}}
 main{flex:1;padding:58px clamp(24px,6vw,88px);max-width:1280px}
 section{display:none}section.on{display:block;animation:arrive .25s ease-out}@keyframes arrive{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}.workspace-block{margin-top:52px;padding-top:34px;border-top:1px solid var(--ln);scroll-margin-top:20px}
 section>h2{font-size:clamp(36px,4vw,52px);line-height:1.05;margin-bottom:12px}
@@ -63,8 +60,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .q{border:1px solid var(--ln);border-radius:12px;padding:18px;margin-bottom:12px;background:#fff}
 .rec{color:var(--bad);font-weight:500}
 @media(max-width:820px){body{flex-direction:column}aside{width:100%;height:auto;position:static;padding:16px 18px}aside p{margin-bottom:12px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{width:auto;padding:8px 10px}main{padding:34px 18px}}
-@media(max-width:820px){.jimothy-note{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.jimothy-run{animation:none;left:calc(50% - 27px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
@@ -79,7 +75,6 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
     <button data-t="dev">For developers</button>
     <button data-t="docs">API notes</button>
   </nav>
-  <div class="jimothy-note" aria-hidden="true">Jimothy’s speaking pace<div class="jimothy-stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/gifs/jimothy.png"><img class="jimothy-run" src="/static/gifs/jimothy.gif" alt="" width="240" height="240"></picture></div></div>
 </aside>
 <main>
 

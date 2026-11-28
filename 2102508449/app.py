@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 app = Flask(__name__)
 DB_PATH = os.getenv("DB_PATH", os.path.join(tempfile.gettempdir(), "speakwell.db"))
-MODEL = (os.getenv("GEMINI_MODEL") or "gemini-2.5-flash").strip()
+MODEL = "automatic"
 API = "https://generativelanguage.googleapis.com/v1beta"
 RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "30"))
 EVENTS = {
@@ -79,7 +79,7 @@ def _call(model, key, prompt, timeout=15):
 def _pick_model(key):
     try:
         r = requests.get(
-            f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=6
+            f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=4
         )
         r.raise_for_status()
         names = [
@@ -117,11 +117,11 @@ def gemini(prompt):
         raise ApiError(
             503, "gemini_not_configured", "GEMINI_API_KEY is not set on the server."
         )
-    deadline = time.monotonic() + 49
+    deadline = time.monotonic() + 35
     discovered = _pick_model(key)
-    configured = [MODEL, os.getenv("GEMINI_FALLBACK_MODEL")]
     models = list(discovered)
-    models.extend(m.strip() for m in configured if m and m.strip() and m.strip() not in models)
+    if "gemini-2.5-flash" not in models:
+        models.append("gemini-2.5-flash")
     if not models:
         raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key.")
     r = None
@@ -135,7 +135,7 @@ def gemini(prompt):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
-                r = _call(model, key, prompt, timeout=min(15, remaining))
+                r = _call(model, key, prompt, timeout=min(12, remaining))
             except requests.RequestException:
                 last_error = "Could not reach the Gemini API."
                 break
