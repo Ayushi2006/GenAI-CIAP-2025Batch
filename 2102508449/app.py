@@ -61,11 +61,11 @@ sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
 
 
 # ---------- Gemini ----------
-def _call(model, key, prompt):
+def _call(model, key, prompt, timeout=15):
     return requests.post(
         f"{API}/models/{model}:generateContent",
         headers={"x-goog-api-key": key},
-        timeout=55,
+        timeout=timeout,
         json={
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
@@ -79,7 +79,7 @@ def _call(model, key, prompt):
 def _pick_model(key):
     try:
         r = requests.get(
-            f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=15
+            f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=6
         )
         r.raise_for_status()
         names = [
@@ -117,6 +117,7 @@ def gemini(prompt):
         raise ApiError(
             503, "gemini_not_configured", "GEMINI_API_KEY is not set on the server."
         )
+    deadline = time.monotonic() + 49
     discovered = _pick_model(key)
     configured = [MODEL, os.getenv("GEMINI_FALLBACK_MODEL")]
     models = list(discovered)
@@ -126,22 +127,27 @@ def gemini(prompt):
     r = None
     last_error = None
     for model in models:
+        if time.monotonic() >= deadline:
+            break
         r = None
-        for attempt in range(3):
+        for attempt in range(2):
             try:
-                r = _call(model, key, prompt)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                r = _call(model, key, prompt, timeout=min(15, remaining))
             except requests.RequestException:
                 last_error = "Could not reach the Gemini API."
                 break
-            if r.status_code in (429, 500, 503) and attempt < 2:
-                time.sleep(2 * (attempt + 1))
+            if r.status_code in (429, 500, 503, 504) and attempt < 1:
+                time.sleep(min(1, max(0, deadline - time.monotonic())))
                 continue
             break
         if r is None:
             continue
         if r.status_code == 200:
             break
-        if r.status_code in (400, 403, 404, 429, 500, 503):
+        if r.status_code in (400, 403, 404, 429, 500, 503, 504):
             continue
         break
     if r is None:
