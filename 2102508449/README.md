@@ -1,6 +1,8 @@
 # Speakwell: English Communication and Presentation Practice Assistant
 A web app that helps you practise speaking English. Built with Python (Flask) and the Gemini AI.
 
+Live : https://speakwell-2102508449.vercel.app/
+
 ## What it does
 - Checks your speech or text and fixes grammar, with a better rewrite
 - Counts your speaking speed and filler words like "um" and "like"
@@ -18,4 +20,4 @@ A web app that helps you practise speaking English. Built with Python (Flask) an
 Full API details are on the "API reference" page inside the app.
 
 ## GitHub sign-in
-Create a GitHub OAuth App and set its callback URL to `https://YOUR-VERCEL-DOMAIN/auth/callback`. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` (at least 32 random bytes), and `AUTH_REDIRECT_URI` in Vercel. Set `SESSION_COOKIE_SECURE=1` in production. The browser UI and its session history require GitHub sign-in; API v1 keeps using API keys.
+Create a GitHub OAuth App and set its callback URL to `https://YOUR-VERCEL-DOMAIN/auth/callback`. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` (at least 32 random bytes), and `AUTH_REDIRECT_URI` in Vercel. Set `SESSION_COOKIE_SECURE=1` in production. The browser UI and its session history require GitHub sign-in; API v1 keeps using API keys. Session rows with no account owner from before sign-in was enabled are not exposed to new accounts.

@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 import requests
 from flask import Flask, request, jsonify, render_template, redirect, url_for, session
 from authlib.integrations.flask_client import OAuth
+from authlib.integrations.base_client.errors import OAuthError
 from werkzeug.exceptions import HTTPException
 from dotenv import load_dotenv
 
@@ -30,7 +31,7 @@ if os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"):
         client_kwargs={"scope": "read:user"},
     )
 DB_PATH = os.getenv("DB_PATH", os.path.join(tempfile.gettempdir(), "speakwell.db"))
-MODEL = "automatic"
+MODEL = (os.getenv("GEMINI_MODEL") or "").strip().removeprefix("models/")
 API = "https://generativelanguage.googleapis.com/v1beta"
 RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "30"))
 EVENTS = {
@@ -100,18 +101,49 @@ def _call(model, key, prompt, timeout=15):
     )
 
 
+_model_cache = {}
+_model_cache_lock = threading.Lock()
+
+
 def _pick_model(key):
+    fingerprint = sha(key)
+    with _model_cache_lock:
+        cached = _model_cache.get(fingerprint)
+        if cached and time.monotonic() - cached[0] < 600:
+            return list(cached[1])
     try:
-        r = requests.get(
-            f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=4
-        )
-        r.raise_for_status()
-        names = [
-            m["name"].removeprefix("models/")
-            for m in r.json().get("models", [])
-            if "generateContent" in m.get("supportedGenerationMethods", [])
-        ]
+        names = []
+        page_token = None
+        seen_tokens = set()
+        while True:
+            params = {"pageSize": 100}
+            if page_token:
+                params["pageToken"] = page_token
+            r = requests.get(
+                f"{API}/models", params=params,
+                headers={"x-goog-api-key": key}, timeout=4
+            )
+            r.raise_for_status()
+            payload = r.json()
+            if not isinstance(payload, dict):
+                break
+            page_models = payload.get("models", [])
+            if isinstance(page_models, list):
+                names.extend(
+                    m["name"].removeprefix("models/")
+                    for m in page_models
+                    if isinstance(m, dict)
+                    and isinstance(m.get("name"), str)
+                    and isinstance(m.get("supportedGenerationMethods"), list)
+                    and "generateContent" in m["supportedGenerationMethods"]
+                )
+            page_token = payload.get("nextPageToken")
+            if not isinstance(page_token, str) or not page_token or page_token in seen_tokens:
+                break
+            seen_tokens.add(page_token)
     except (requests.RequestException, ValueError, KeyError):
+        with _model_cache_lock:
+            _model_cache[fingerprint] = (time.monotonic(), ())
         return []
 
     eligible = []
@@ -132,7 +164,10 @@ def _pick_model(key):
         family_score = 3 if "-pro" in n else (2 if "-flash" in n and "lite" not in n else 1)
         return (version_score, family_score, name)
 
-    return sorted(set(eligible), key=rank, reverse=True)
+    models = sorted(set(eligible), key=rank, reverse=True)
+    with _model_cache_lock:
+        _model_cache[fingerprint] = (time.monotonic(), tuple(models))
+    return models
 
 
 def gemini(prompt):
@@ -141,63 +176,65 @@ def gemini(prompt):
         raise ApiError(
             503, "gemini_not_configured", "GEMINI_API_KEY is not set on the server."
         )
-    deadline = time.monotonic() + 35
+    deadline = time.monotonic() + 49
     discovered = _pick_model(key)
-    models = list(discovered)
-    if "gemini-2.5-flash" not in models:
-        models.append("gemini-2.5-flash")
+    models = list(dict.fromkeys([*discovered, *([MODEL] if MODEL else [])]))
     if not models:
         raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key.")
     r = None
+    response_model = None
     last_error = None
+    saw_busy = False
     for model in models:
         if time.monotonic() >= deadline:
             break
-        r = None
-        for attempt in range(2):
-            try:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    break
-                r = _call(model, key, prompt, timeout=min(12, remaining))
-            except requests.RequestException:
-                last_error = "Could not reach the Gemini API."
-                break
-            if r.status_code in (429, 500, 503, 504) and attempt < 1:
-                time.sleep(min(1, max(0, deadline - time.monotonic())))
-                continue
+        remaining = deadline - time.monotonic()
+        if remaining < 1:
             break
-        if r is None:
+        try:
+            r = _call(model, key, prompt, timeout=min(15, remaining))
+            response_model = model
+        except requests.RequestException as exc:
+            last_error = exc
             continue
         if r.status_code == 200:
             break
-        if r.status_code in (400, 403, 404, 429, 500, 503, 504):
+        if r.status_code in (429, 500, 503, 504):
+            saw_busy = True
+            continue
+        if r.status_code == 404:
             continue
         break
     if r is None:
-        raise ApiError(502, "upstream_unreachable", last_error or "Could not reach the Gemini API.")
-    if r.status_code in (429, 503):
+        if saw_busy:
+            raise ApiError(503, "model_busy", "Gemini is busy right now. Please try again in a minute.")
+        raise ApiError(502, "upstream_unreachable", "Could not reach the Gemini API.") from last_error
+    if r.status_code in (429, 503, 504) or (saw_busy and r.status_code != 200):
         raise ApiError(
             503, "model_busy", "Gemini is busy right now. Please try again in a minute."
         )
     if r.status_code != 200:
         try:
-            detail = r.json().get("error", {}).get("message", "")
+            payload = r.json()
+            detail = payload.get("error", {}).get("message", "") if isinstance(payload, dict) and isinstance(payload.get("error"), dict) else ""
         except ValueError:
             detail = ""
-        detail = re.sub(r"\s+", " ", detail).strip()[:240]
+        app.logger.warning("Gemini model %s returned %s: %s", response_model, r.status_code, re.sub(r"\s+", " ", str(detail)).strip()[:240])
         raise ApiError(
             502,
             "upstream_error",
-            f"Gemini API returned status {r.status_code}. {detail}".strip(),
+            f"Gemini API returned status {r.status_code}.",
         )
     try:
         text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip()).strip())
-    except (KeyError, IndexError, ValueError):
-        raise ApiError(
-            502, "bad_upstream_response", "The model returned an unreadable response."
-        )
+        result = json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip()).strip())
+        if isinstance(result, dict):
+            return result
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
+    raise ApiError(
+        502, "bad_upstream_response", "The model returned an unreadable response."
+    )
 
 
 # ---------- Prompts ----------
@@ -537,9 +574,14 @@ def auth_login():
 def auth_callback():
     if not github or not app.secret_key:
         return render_template("login.html", configured=False), 503
-    github.authorize_access_token()
-    profile = github.get("user").json()
-    if not profile.get("id"):
+    try:
+        github.authorize_access_token()
+        profile_response = github.get("user")
+        profile_response.raise_for_status()
+        profile = profile_response.json()
+    except (OAuthError, requests.RequestException, ValueError):
+        return render_template("login.html", configured=True, error="GitHub sign-in did not complete. Please try again."), 400
+    if not isinstance(profile, dict) or not profile.get("id"):
         raise ApiError(403, "invalid_account", "GitHub did not return a valid account.")
     session.clear()
     session.permanent = True
@@ -550,8 +592,9 @@ def auth_callback():
 
 @app.post("/auth/logout")
 def auth_logout():
-    current_user()
-    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+    expected = session.get("csrf_token")
+    supplied = request.headers.get("X-CSRF-Token")
+    if expected and (not supplied or not hmac.compare_digest(supplied, expected)):
         raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
     session.clear()
     return jsonify(ok=True)
@@ -561,13 +604,15 @@ def auth_logout():
 def index():
     if not session.get("user_id"):
         return redirect(url_for("login_page"))
-    return render_template("index.html", model=MODEL, rate=RATE_LIMIT, csrf_token=session["csrf_token"])
+    return render_template("index.html", model=MODEL or "automatic (best available)", rate=RATE_LIMIT, csrf_token=session["csrf_token"])
 
 
 @app.post("/ui/<kind>")
 def ui_run(kind):
     user_id = current_user()
-    if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), session.get("csrf_token", "")):
+    expected = session.get("csrf_token")
+    supplied = request.headers.get("X-CSRF-Token")
+    if not expected or not supplied or not hmac.compare_digest(supplied, expected):
         raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
     if kind not in KINDS:
         raise ApiError(404, "not_found", "Unknown operation.")
@@ -603,7 +648,7 @@ def ui_history_item(hid):
 def health():
     return jsonify(
         status="ok",
-        model=MODEL,
+        model=MODEL or "automatic (best available)",
         gemini_configured=bool(os.getenv("GEMINI_API_KEY")),
         time=now(),
     )

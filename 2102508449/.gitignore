@@ -1,7 +1,6 @@
-.env
 __pycache__/
+*.py[cod]
 *.db
 .vercel/
-
-.vercel
 .env*
+!.env.example
