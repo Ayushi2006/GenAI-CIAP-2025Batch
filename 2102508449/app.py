@@ -77,21 +77,38 @@ def _call(model, key, prompt):
 
 
 def _pick_model(key):
-    """Find a usable Flash model for this key when the configured one returns 404."""
     try:
         r = requests.get(
             f"{API}/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=15
         )
+        r.raise_for_status()
         names = [
-            m["name"].split("/", 1)[1]
+            m["name"].removeprefix("models/")
             for m in r.json().get("models", [])
             if "generateContent" in m.get("supportedGenerationMethods", [])
         ]
     except (requests.RequestException, ValueError, KeyError):
-        return None
-    bad = ("image", "tts", "live", "audio", "thinking", "exp", "embedding", "robotics")
-    good = [n for n in names if "flash" in n and not any(b in n for b in bad)]
-    return (good or names or [None])[0]
+        return []
+
+    eligible = []
+    for name in names:
+        n = name.lower()
+        if any(part in n for part in ("image", "tts", "live", "audio", "embedding", "robotics")):
+            continue
+        if "preview" in n or "exp" in n or "thinking" in n:
+            continue
+        if not re.match(r"^gemini-(?:[0-9]+(?:\.[0-9]+)?)-(?:pro|flash|flash-lite)(?:-|$)", n):
+            continue
+        eligible.append(name)
+
+    def rank(name):
+        n = name.lower()
+        version = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
+        version_score = float(version.group(1)) if version else 0
+        family_score = 3 if "-pro" in n else (2 if "-flash" in n and "lite" not in n else 1)
+        return (version_score, family_score, name)
+
+    return sorted(set(eligible), key=rank, reverse=True)
 
 
 def gemini(prompt):
@@ -100,41 +117,49 @@ def gemini(prompt):
         raise ApiError(
             503, "gemini_not_configured", "GEMINI_API_KEY is not set on the server."
         )
-    models = [m for m in (MODEL, os.getenv("GEMINI_FALLBACK_MODEL")) if m]
+    discovered = _pick_model(key)
+    configured = [MODEL, os.getenv("GEMINI_FALLBACK_MODEL")]
+    models = list(discovered)
+    models.extend(m.strip() for m in configured if m and m.strip() and m.strip() not in models)
+    if not models:
+        raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key.")
     r = None
+    last_error = None
     for model in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        r = None
         for attempt in range(3):
             try:
-                r = requests.post(
-                    url,
-                    headers={"x-goog-api-key": key},
-                    timeout=40,
-                    json={
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {
-                            "responseMimeType": "application/json",
-                            "temperature": 0.4,
-                        },
-                    },
-                )
+                r = _call(model, key, prompt)
             except requests.RequestException:
-                raise ApiError(
-                    502, "upstream_unreachable", "Could not reach the Gemini API."
-                )
+                last_error = "Could not reach the Gemini API."
+                break
             if r.status_code in (429, 500, 503) and attempt < 2:
                 time.sleep(2 * (attempt + 1))
                 continue
             break
+        if r is None:
+            continue
         if r.status_code == 200:
             break
+        if r.status_code in (400, 403, 404, 429, 500, 503):
+            continue
+        break
+    if r is None:
+        raise ApiError(502, "upstream_unreachable", last_error or "Could not reach the Gemini API.")
     if r.status_code in (429, 503):
         raise ApiError(
             503, "model_busy", "Gemini is busy right now. Please try again in a minute."
         )
     if r.status_code != 200:
+        try:
+            detail = r.json().get("error", {}).get("message", "")
+        except ValueError:
+            detail = ""
+        detail = re.sub(r"\s+", " ", detail).strip()[:240]
         raise ApiError(
-            502, "upstream_error", f"Gemini API returned status {r.status_code}."
+            502,
+            "upstream_error",
+            f"Gemini API returned status {r.status_code}. {detail}".strip(),
         )
     try:
         text = r.json()["candidates"][0]["content"]["parts"][0]["text"]

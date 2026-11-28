@@ -5,86 +5,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Speakwell | English Communication and Presentation Practice</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#1b2a41;--mut:#5b6678;--bg:#eef1f5;--sf:#fff;--ln:#d5dbe3;--ac:#0b5c6b;--ac2:#e3f0f2;--bad:#9a3412;--ok:#166534}
+:root{--ink:#18221d;--mut:#69756d;--bg:#f3f2ec;--sf:#fffefa;--ln:#d9ddd3;--ac:#245b46;--ac2:#e5eee7;--bad:#a54432;--ok:#26704e;--lime:#d9ef73;--display:"DM Serif Display",Georgia,serif;--body:"DM Sans",system-ui,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;min-height:100vh}
-h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;margin:0 0 .4em;font-weight:600}
-aside{width:248px;background:var(--ink);color:#d9e1ec;padding:28px 18px;position:sticky;top:0;height:100vh;flex-shrink:0}
-aside h1{color:#fff;font-size:24px;margin-bottom:2px}aside p{margin:0 0 28px;font-size:13px;color:#9fb0c6}
-nav button{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:10px 12px;border-radius:4px;cursor:pointer;border-left:3px solid transparent}
-nav button:hover{background:#26395a}nav button.on{background:#26395a;color:#fff;border-left-color:#6cc4d3}
-main{flex:1;padding:36px 44px;max-width:1040px}
-section{display:none}section.on{display:block}
-.lead{color:var(--mut);max-width:62ch;margin:0 0 22px}
-.card{background:var(--sf);border:1px solid var(--ln);border-radius:6px;padding:22px;margin-bottom:18px}
-label{display:block;font-weight:500;margin:0 0 4px;font-size:14px}
-input,select,textarea{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--ln);border-radius:4px;background:#fff;color:var(--ink)}
-textarea{min-height:170px;resize:vertical}
-:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:14px}
-.f{margin-bottom:14px}
-.btn{font:inherit;font-weight:500;background:var(--ac);color:#fff;border:0;border-radius:4px;padding:10px 18px;cursor:pointer}
-.btn:hover{background:#094955}.btn:disabled{opacity:.55;cursor:wait}
-.btn.sec{background:#fff;color:var(--ac);border:1px solid var(--ac)}.btn.sec:hover{background:var(--ac2)}
-.btn.sm{padding:5px 10px;font-size:13px}
+body{margin:0;font:15px/1.6 var(--body);color:var(--ink);background:var(--bg);display:flex;min-height:100vh}
+h1,h2,h3{font-family:var(--display);margin:0 0 .4em;font-weight:400;letter-spacing:-.02em}
+aside{width:264px;background:#1e3328;color:#e5e9df;padding:28px 18px;position:sticky;top:0;height:100vh;flex-shrink:0}
+aside h1{color:#fff;font-size:28px;margin-bottom:2px}aside p{margin:0 0 34px;font-size:12px;color:#aebdb0;letter-spacing:.06em;text-transform:uppercase}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:#d3ddd3;font:500 14px var(--body);padding:11px 13px;border-radius:9px;cursor:pointer;margin:3px 0;transition:background .18s,color .18s}
+nav button:hover{background:#2a4436}nav button.on{background:var(--lime);color:#1e3328;font-weight:700}
+main{flex:1;padding:58px clamp(24px,6vw,88px);max-width:1280px}
+section{display:none}section.on{display:block;animation:arrive .25s ease-out}@keyframes arrive{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}
+section>h2{font-size:clamp(36px,4vw,52px);line-height:1.05;margin-bottom:12px}
+.lead{color:var(--mut);max-width:62ch;margin:0 0 30px;font-size:16px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:18px;padding:clamp(20px,3vw,32px);margin-bottom:20px;box-shadow:0 8px 28px #26392a0b}
+label{display:block;font-weight:700;margin:0 0 7px;font-size:12px;letter-spacing:.055em;text-transform:uppercase;color:#526157}
+input,select,textarea{width:100%;font:inherit;padding:12px 14px;border:1px solid #cbd2c8;border-radius:9px;background:#fff;color:var(--ink);transition:border .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px #245b4618;outline:0}
+textarea{min-height:190px;resize:vertical;line-height:1.7}
+:focus-visible{outline:3px solid #89a933;outline-offset:2px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:18px}
+.f{margin-bottom:18px}
+.btn{font:700 14px var(--body);background:var(--ac);color:#fff;border:0;border-radius:9px;padding:12px 19px;cursor:pointer;transition:transform .15s,background .15s}
+.btn:hover{background:#194633;transform:translateY(-1px)}.btn:disabled{opacity:.55;cursor:wait;transform:none}
+.btn.sec{background:#fff;color:var(--ac);border:1px solid #9aafa0}.btn.sec:hover{background:var(--ac2)}
+.btn.sm{padding:7px 11px;font-size:13px}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .hint{color:var(--mut);font-size:13px}
-.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:18px}
-.sc{border:1px solid var(--ln);border-radius:4px;padding:10px 12px}
-.sc b{font-size:26px;font-family:"Source Serif 4",serif;display:block;line-height:1.1}
-.sc span{font-size:12.5px;color:var(--mut);text-transform:capitalize}
-.sc i{display:block;height:4px;background:var(--ln);margin-top:6px}.sc i u{display:block;height:100%;background:var(--ac)}
-.out h3{margin-top:18px;font-size:17px}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.sc{border:1px solid var(--ln);border-radius:12px;padding:14px;background:#fff}
+.sc b{font-size:30px;font-family:var(--display);display:block;line-height:1.1}
+.sc span{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.sc i{display:block;height:5px;background:#e8ebe4;margin-top:9px;border-radius:9px;overflow:hidden}.sc i u{display:block;height:100%;background:var(--ac);border-radius:9px}
+.out h3{margin-top:24px;font-size:21px}
 .out ul{margin:.3em 0 .8em;padding-left:20px}
-.pair{border-left:3px solid var(--ac);background:#f6f9fb;padding:9px 13px;margin:8px 0}
+.pair{border-left:3px solid var(--ac);background:#f4f6f0;padding:12px 15px;margin:10px 0;border-radius:0 10px 10px 0}
 .pair .o{color:var(--bad);text-decoration:line-through}.pair .c{color:var(--ok);font-weight:500}
-.box{background:#f6f9fb;border:1px solid var(--ln);padding:12px 14px;border-radius:4px;white-space:pre-wrap}
+.box{background:#f4f6f0;border:1px solid var(--ln);padding:14px 16px;border-radius:10px;white-space:pre-wrap}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--ln);vertical-align:top}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--ln);vertical-align:top}
 th{color:var(--mut);font-weight:500}
-.err{background:#fdf0ea;border:1px solid #e9b8a1;color:var(--bad);padding:10px 14px;border-radius:4px;margin-top:12px}
-.tag{display:inline-block;background:var(--ac2);color:var(--ac);padding:1px 8px;border-radius:3px;font-size:12.5px;margin:0 6px 4px 0}
-pre{background:#14213a;color:#dce6f2;padding:14px;border-radius:4px;overflow:auto;font-size:13px;line-height:1.5}
+.err{background:#fff0eb;border:1px solid #e8b9aa;color:var(--bad);padding:12px 15px;border-radius:10px;margin-top:14px}
+.tag{display:inline-block;background:var(--ac2);color:var(--ac);padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;margin:0 6px 4px 0}
+pre{background:#1e3328;color:#e5eadf;padding:18px;border-radius:12px;overflow:auto;font-size:13px;line-height:1.6}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
-.q{border:1px solid var(--ln);border-radius:4px;padding:14px;margin-bottom:12px}
+.q{border:1px solid var(--ln);border-radius:12px;padding:18px;margin-bottom:12px;background:#fff}
 .rec{color:var(--bad);font-weight:500}
-@media(max-width:820px){body{flex-direction:column}aside{width:100%;height:auto;position:static;padding:16px}aside p{margin-bottom:10px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{width:auto;border-left:0}main{padding:20px 16px}}
+@media(max-width:820px){body{flex-direction:column}aside{width:100%;height:auto;position:static;padding:16px 18px}aside p{margin-bottom:12px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{width:auto;padding:8px 10px}main{padding:34px 18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <aside>
-  <h1>Speakwell</h1><p>English communication and presentation practice</p>
+  <h1>Speakwell<span style="color:var(--lime)">.</span></h1><p>Find your words. Own the room.</p>
   <nav id="nav">
-    <button data-t="analyze" class="on">Speech and text analysis</button>
-    <button data-t="present">Presentation coach</button>
-    <button data-t="practice">Question practice</button>
-    <button data-t="sessions">Session history</button>
-    <button data-t="dev">Developer access</button>
-    <button data-t="docs">API reference</button>
+    <button data-t="analyze" class="on">01 &nbsp; Tune a sentence</button>
+    <button data-t="present">02 &nbsp; Shape a talk</button>
+    <button data-t="practice">03 &nbsp; Rehearse a reply</button>
+    <button data-t="sessions">Your practice log</button>
+    <button data-t="dev">For developers</button>
+    <button data-t="docs">API notes</button>
   </nav>
 </aside>
 <main>
 
 <section id="analyze" class="on">
-  <h2>Speech and text analysis</h2>
-  <p class="lead">Paste or dictate what you plan to say. You receive grammar corrections, a clearer rewrite, vocabulary upgrades and delivery metrics such as pace and filler words.</p>
+  <h2>Say it with clarity.</h2>
+  <p class="lead">Bring a sentence, a speech, or the words you wish you had said. We’ll help you make the meaning land and show you what’s already working.</p>
   <div class="card">
     <div class="row">
-      <div><label for="a-ctx">Context</label><select id="a-ctx"><option>speech</option><option>presentation</option><option>interview</option><option>email</option><option>conversation</option></select></div>
-      <div><label for="a-dur">Speaking time in seconds (optional)</label><input id="a-dur" type="number" min="0" placeholder="Used to calculate words per minute"></div>
+      <div><label for="a-ctx">Where will you use this?</label><select id="a-ctx"><option>speech</option><option>presentation</option><option>interview</option><option>email</option><option>conversation</option></select></div>
+      <div><label for="a-dur">How long did you speak? (optional)</label><input id="a-dur" type="number" min="0" placeholder="Seconds — helps estimate your pace"></div>
     </div>
-    <div class="f"><label for="a-text">Your text</label><textarea id="a-text" placeholder="Type, paste, or use the microphone to dictate at least 20 characters."></textarea></div>
-    <div class="bar"><button class="btn" id="a-go">Analyse</button><button class="btn sec" id="a-mic" type="button">Start dictation</button><span class="hint" id="a-mich"></span></div>
+    <div class="f"><label for="a-text">What would you like to say?</label><textarea id="a-text" placeholder="Write or dictate at least 20 characters. Keep your own voice; we’ll help make it clearer."></textarea></div>
+    <div class="bar"><button class="btn" id="a-go">Give me feedback</button><button class="btn sec" id="a-mic" type="button">Speak instead</button><span class="hint" id="a-mich"></span></div>
     <div id="a-out" class="out"></div>
   </div>
 </section>
 
 <section id="present">
-  <h2>Presentation coach</h2>
-  <p class="lead">Submit your outline or script. The coach reviews structure and audience fit, proposes a timed slide plan, transitions and questions you may be asked.</p>
+  <h2>Make the room follow.</h2>
+  <p class="lead">Turn rough notes into a talk with a clear thread. Get a structure, practical timing, and transitions that sound natural out loud.</p>
   <div class="card">
     <div class="row">
       <div><label for="p-topic">Topic</label><input id="p-topic" placeholder="e.g. Quarterly product roadmap"></div>
@@ -92,14 +94,14 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
       <div><label for="p-dur">Duration in minutes</label><input id="p-dur" type="number" min="1" max="120" value="5"></div>
     </div>
     <div class="f"><label for="p-out">Outline or script</label><textarea id="p-out"></textarea></div>
-    <button class="btn" id="p-go">Review presentation</button>
+    <button class="btn" id="p-go">Shape my talk</button>
     <div id="p-res" class="out"></div>
   </div>
 </section>
 
 <section id="practice">
-  <h2>Question practice</h2>
-  <p class="lead">Generate realistic questions for a scenario, then answer one and receive a scored evaluation with a model answer.</p>
+  <h2>Practice the moment.</h2>
+  <p class="lead">Choose a situation and get questions you might actually hear. Try an answer, then get focused feedback and a sample response.</p>
   <div class="card">
     <div class="row">
       <div><label for="q-sc">Scenario</label><select id="q-sc"><option>job interview</option><option>presentation Q&amp;A</option><option>group discussion</option><option>client meeting</option><option>academic viva</option></select></div>
@@ -107,7 +109,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
       <div><label for="q-n">Number of questions</label><select id="q-n"><option>2</option><option selected>3</option><option>5</option></select></div>
       <div><label for="q-tp">Topic focus (optional)</label><input id="q-tp" placeholder="e.g. machine learning"></div>
     </div>
-    <button class="btn" id="q-go">Generate questions</button>
+    <button class="btn" id="q-go">Give me a few questions</button>
     <div id="q-list" class="out"></div>
   </div>
   <div class="card" id="ev-card" hidden>
@@ -120,8 +122,8 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 </section>
 
 <section id="sessions">
-  <h2>Session history</h2>
-  <p class="lead">Your recent practice sessions and average overall score.</p>
+  <h2>Your practice, in progress.</h2>
+  <p class="lead">Pick up where you left off and see how your communication is developing over time.</p>
   <div class="card"><div id="h-sum" class="hint"></div><div id="h-list"></div><div id="h-detail" class="out"></div></div>
 </section>
 
