@@ -18,7 +18,7 @@ nav button{display:block;width:100%;text-align:left;background:none;border:0;col
 nav button:hover{background:#2a4436}nav button.on{background:var(--lime);color:#1e3328;font-weight:700}
 .jimothy-note{margin-top:auto;padding:22px 10px 4px;color:#bbcabd;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
 .jimothy-stage{height:66px;margin-top:8px;position:relative;overflow:hidden;border-bottom:2px solid #829080}
-.jimothy-run{position:absolute;bottom:0;left:0;width:54px;height:54px;object-fit:contain;animation:jog 4s ease-in-out infinite alternate}
+.jimothy-run{position:absolute;bottom:0;left:0;width:54px;height:54px;object-fit:contain;mix-blend-mode:multiply;animation:jog 4s ease-in-out infinite alternate}
 @keyframes jog{from{left:0}to{left:calc(100% - 54px)}}
 main{flex:1;padding:58px clamp(24px,6vw,88px);max-width:1280px}
 section{display:none}section.on{display:block;animation:arrive .25s ease-out}@keyframes arrive{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:none}}.workspace-block{margin-top:52px;padding-top:34px;border-top:1px solid var(--ln);scroll-margin-top:20px}
@@ -211,9 +211,19 @@ document.querySelectorAll("#nav button[data-scroll]").forEach(b=>b.onclick=()=>$
 
 async function call(url,opt={},btn){
   if(btn){btn.disabled=true;btn.dataset.l=btn.textContent;btn.textContent="Working...";}
-  try{const r=await fetch(url,opt);let j={};if(r.status!==204){const raw=await r.text();try{j=raw?JSON.parse(raw):{}}catch{j={error:{message:r.status===504?"The request timed out while waiting for the model. Please try again.":`The server returned an unreadable response (HTTP ${r.status}).`}}}
-    if(!r.ok)throw new Error(j.error?.message||`Request failed (HTTP ${r.status})`);return j;}
-  finally{if(btn){btn.disabled=false;btn.textContent=btn.dataset.l;}}
+  try{
+    const r=await fetch(url,opt);
+    let j={};
+    if(r.status!==204){
+      const raw=await r.text();
+      try{j=raw?JSON.parse(raw):{}}
+      catch{j={error:{message:r.status===504?"The request timed out while waiting for the model. Please try again.":`The server returned an unreadable response (HTTP ${r.status}).`}}}
+    }
+    if(!r.ok)throw new Error(j.error?.message||`Request failed (HTTP ${r.status})`);
+    return j;
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent=btn.dataset.l;}
+  }
 }
 const post=(u,d,btn,h={})=>call(u,{method:"POST",headers:{"Content-Type":"application/json",...h},body:JSON.stringify(d)},btn);
 const showErr=(el,e)=>el.innerHTML=`<div class="err">${esc(e.message)}</div>`;
