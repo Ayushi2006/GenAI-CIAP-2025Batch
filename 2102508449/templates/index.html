@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Speakwell | English Communication and Presentation Practice</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.28/dist/lenis.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#18221d;--mut:#69756d;--bg:#f3f2ec;--sf:#fffefa;--ln:#d9ddd3;--ac:#245b46;--ac2:#e5eee7;--bad:#a54432;--ok:#26704e;--lime:#d9ef73;--display:"DM Serif Display",Georgia,serif;--body:"DM Sans",system-ui,sans-serif}
 *{box-sizing:border-box}
+html{scroll-behavior:smooth}
 body{margin:0;font:15px/1.6 var(--body);color:var(--ink);background:var(--bg);display:flex;min-height:100vh}
 h1,h2,h3{font-family:var(--display);margin:0 0 .4em;font-weight:400;letter-spacing:-.02em}
 aside{width:264px;background:#1e3328;color:#e5e9df;padding:28px 18px;position:sticky;top:0;height:100vh;flex-shrink:0}
@@ -59,11 +61,26 @@ pre{background:#1e3328;color:#e5eadf;padding:18px;border-radius:12px;overflow:au
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .q{border:1px solid var(--ln);border-radius:12px;padding:18px;margin-bottom:12px;background:#fff}
 .rec{color:var(--bad);font-weight:500}
+.cat-scene{position:fixed;inset:0;z-index:20;overflow:hidden;pointer-events:none}
+.cat-sticker{position:absolute;width:72px;height:72px;filter:drop-shadow(0 6px 7px #26392a24);transform-origin:50% 75%}
+.cat-sticker svg{width:100%;height:100%;overflow:visible}
+.cat-hello{top:15vh;right:14px;animation:cat-bob 3.8s ease-in-out infinite}
+.cat-peek{top:52vh;left:calc(264px + 8px);width:56px;height:56px;animation:cat-bob 4.6s ease-in-out -1.2s infinite}
+.cat-corner{right:8vw;bottom:12vh;width:62px;height:62px;animation:cat-bob 3.4s ease-in-out -2s infinite}
+.cat-runner{left:0;bottom:7px;width:62px;height:62px;animation:cat-dash 23s linear infinite}
+.cat-arm{transform-box:fill-box;transform-origin:15% 85%;animation:cat-wave 1s ease-in-out infinite alternate}
+.motion-ready .cat-sticker:not(.cat-runner),.motion-ready .cat-runner,.motion-ready .cat-arm{animation:none}
+@keyframes cat-bob{50%{translate:0 -8px;rotate:3deg}}
+@keyframes cat-wave{to{rotate:-27deg}}
+@keyframes cat-dash{from{translate:-90px 0}to{translate:calc(100vw + 100px) 0}}
+@media(max-width:820px){.cat-peek{left:5px;top:auto;bottom:26vh}.cat-corner{right:8px;bottom:8vh}.cat-hello{top:23vh;right:5px}.cat-sticker{width:58px;height:58px}.cat-runner{width:54px;height:54px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cat-sticker,.cat-arm{animation:none!important}}
 @media(max-width:820px){body{flex-direction:column}aside{width:100%;height:auto;position:static;padding:16px 18px}aside p{margin-bottom:12px}nav{display:flex;flex-wrap:wrap;gap:4px}nav button{width:auto;padding:8px 10px}main{padding:34px 18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
+<div class="cat-scene" aria-hidden="true"></div>
 <aside>
   <h1>Speakwell<span style="color:var(--lime)">.</span></h1><p>Find your words. Own the room.</p>
   <nav id="nav">
@@ -201,8 +218,9 @@ $("base").textContent=location.origin;document.querySelectorAll(".b").forEach(e=
 
 document.querySelectorAll("#nav button[data-t]").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("#nav button[data-t],main>section").forEach(e=>e.classList.remove("on"));
-  b.classList.add("on");$(b.dataset.t).classList.add("on");if(b.dataset.t==="sessions")loadHist();});
-document.querySelectorAll("#nav button[data-scroll]").forEach(b=>b.onclick=()=>$(b.dataset.scroll).scrollIntoView({behavior:"smooth",block:"start"}));
+  b.classList.add("on");$(b.dataset.t).classList.add("on");if(b.dataset.t==="sessions")loadHist();
+  if(window.speakwellLenis)window.speakwellLenis.scrollTo(0,{immediate:true});});
+document.querySelectorAll("#nav button[data-scroll]").forEach(b=>b.onclick=()=>{const target=$(b.dataset.scroll);if(window.speakwellLenis)window.speakwellLenis.scrollTo(target,{offset:-20});else target.scrollIntoView({behavior:"smooth",block:"start"})});
 
 async function call(url,opt={},btn){
   if(btn){btn.disabled=true;btn.dataset.l=btn.textContent;btn.textContent="Working...";}
@@ -224,6 +242,14 @@ const post=(u,d,btn,h={})=>call(u,{method:"POST",headers:{"Content-Type":"applic
 const showErr=(el,e)=>el.innerHTML=`<div class="err">${esc(e.message)}</div>`;
 
 function scores(s){return `<div class="scores">${Object.entries(s||{}).map(([k,v])=>`<div class="sc"><span>${esc(k.replace("_"," "))}</span><b>${v}</b><i><u style="width:${v}%"></u></i></div>`).join("")}</div>`}
+const catArt=(coat,accent)=>`<svg viewBox="0 0 96 92" xmlns="http://www.w3.org/2000/svg"><path d="M25 62C13 65 12 53 19 47c4-4 9-3 12 0" fill="none" stroke="${coat}" stroke-width="7" stroke-linecap="round"/><ellipse cx="49" cy="68" rx="25" ry="18" fill="${coat}"/><path d="M25 48 23 19l21 13c7-3 14-3 21 0l18-14-2 31c-2 17-13 25-28 25S27 65 25 48Z" fill="${coat}" stroke="#314238" stroke-width="2.5" stroke-linejoin="round"/><path d="m30 27 1 13 10-8zm45 0-1 13-10-8z" fill="${accent}"/><ellipse cx="39" cy="47" rx="2.8" ry="4" fill="#26352c"/><ellipse cx="61" cy="47" rx="2.8" ry="4" fill="#26352c"/><path d="m46 55 4 3 4-3m-4 3c-2 5-6 5-9 2m9-2c2 5 6 5 9 2" fill="none" stroke="#26352c" stroke-width="2" stroke-linecap="round"/><circle cx="31" cy="55" r="4" fill="${accent}" opacity=".8"/><circle cx="67" cy="55" r="4" fill="${accent}" opacity=".8"/><path class="cat-arm" d="M67 65c8-4 10-12 8-21" fill="none" stroke="${coat}" stroke-width="9" stroke-linecap="round"/><path d="M17 56 7 53m12 8-11 2m73-8 10-3m-10 9 11 2" fill="none" stroke="#526157" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const catScene=document.querySelector(".cat-scene");
+catScene.innerHTML=[
+  `<div class="cat-sticker cat-hello">${catArt("#f2a76b","#ffe4a9")}</div>`,
+  `<div class="cat-sticker cat-peek">${catArt("#fffefa","#efb3b4")}</div>`,
+  `<div class="cat-sticker cat-corner">${catArt("#91b5a2","#f4d47e")}</div>`,
+  `<div class="cat-sticker cat-runner">${catArt("#d8a1ab","#ffe0a4")}</div>`
+].join("");
 function scoreReaction(score){const n=Number(score);if(!Number.isFinite(n))return "";const low=n<60,high=n>=80;if(!low&&!high)return "";const mood=low?"low":"high",file=low?"low-score":"high-score",alt=low?"A black cat reacts to the score":"A cartoon cat tosses confetti";return `<div class="score-reaction ${mood}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/gifs/${file}.png"><img src="/static/gifs/${file}.gif" alt="${alt}" width="${low?338:498}" height="${low?480:498}" loading="lazy"></picture><div><strong>${low?"A rough take. Keep going.":"That landed. Cue confetti."}</strong><p>${low?"Pick one thing to work on and give it another run.":"Nice work. You’re building a strong, clear delivery."}</p></div></div>`}
 
 function rAnalyze(r){const m=r.metrics||{};
@@ -252,7 +278,7 @@ $("p-go").onclick=async e=>{const o=$("p-res");o.innerHTML="";
 $("q-go").onclick=async e=>{const o=$("q-list");o.innerHTML="";
   try{const r=await post("/ui/question",{scenario:$("q-sc").value,level:$("q-lv").value,count:$("q-n").value,topic:$("q-tp").value},e.target);
     o.innerHTML=r.questions.map((q,i)=>`<div class="q"><b>${esc(q.question)}</b><p class="hint">Tests: ${esc(q.purpose)}. ${esc(q.tip)}</p>${(q.sample_phrases||[]).map(p=>`<span class="tag">${esc(p)}</span>`).join("")}<div style="margin-top:8px"><button class="btn sm sec" data-i="${i}">Answer this question</button></div></div>`).join("");
-    o.querySelectorAll("button").forEach(b=>b.onclick=()=>{$("ev-card").hidden=false;$("ev-q").textContent=r.questions[b.dataset.i].question;$("ev-a").value="";$("ev-out").innerHTML="";$("ev-card").scrollIntoView({behavior:"smooth"})});
+    o.querySelectorAll("button").forEach(b=>b.onclick=()=>{$("ev-card").hidden=false;$("ev-q").textContent=r.questions[b.dataset.i].question;$("ev-a").value="";$("ev-out").innerHTML="";if(window.speakwellLenis)window.speakwellLenis.scrollTo($("ev-card"),{offset:-20});else $("ev-card").scrollIntoView({behavior:"smooth"})});
   }catch(x){showErr(o,x)}};
 $("ev-go").onclick=async e=>{const o=$("ev-out");o.innerHTML="";
   try{o.innerHTML=rEval(await post("/ui/evaluate",{question:$("ev-q").textContent,answer:$("ev-a").value},e.target))}catch(x){showErr(o,x)}};
@@ -289,6 +315,45 @@ $("w-list").onclick=async e=>{const o=$("w-out");try{const r=await call("/api/v1
   o.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await call("/api/v1/webhooks/"+b.dataset.d,{method:"DELETE",headers:wh()});$("w-list").click()})}catch(x){showErr(o,x)}};
 $("w-del").onclick=async e=>{const o=$("w-out");try{const r=await call("/api/v1/webhooks/deliveries",{headers:wh()},e.target);
   o.innerHTML=r.deliveries.length?`<table style="margin-top:12px"><tr><th>Time</th><th>Webhook</th><th>Event</th><th>Remote status</th></tr>${r.deliveries.map(d=>`<tr><td>${esc(d.created.replace("T"," "))}</td><td>${d.hook_id}</td><td>${esc(d.event)}</td><td>${d.status||"unreachable"}</td></tr>`).join("")}</table>`:"<p class='hint'>No deliveries yet.</p>"}catch(x){showErr(o,x)}};
+</script>
+<script type="module">
+import Lenis from "https://cdn.jsdelivr.net/npm/lenis@1.3.28/+esm";
+import { animate, inView } from "https://cdn.jsdelivr.net/npm/motion@14.14.0/+esm";
+
+const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if(!reduceMotion){
+  const lenis=new Lenis({autoRaf:true,anchors:true,smoothWheel:true,lerp:.12});
+  window.speakwellLenis=lenis;
+  document.body.classList.add("motion-ready");
+
+  inView(".card, .workspace-block",element=>{
+    const entrance=animate(element,{opacity:[0,1],y:[18,0]},{duration:.7,ease:[.22,1,.36,1]});
+    return ()=>entrance.stop();
+  });
+
+  document.querySelectorAll(".cat-sticker:not(.cat-runner)").forEach((cat,index)=>{
+    animate(cat,{y:[0,-7-index,0],rotate:[-2,2,-1]},{duration:3.4+index*.55,repeat:Infinity,ease:"easeInOut"});
+  });
+  document.querySelectorAll(".cat-arm").forEach((arm,index)=>{
+    animate(arm,{rotate:[0,-28,5,-22,0]},{duration:1.6+index*.08,repeat:Infinity,ease:"easeInOut"});
+  });
+
+  const runner=document.querySelector(".cat-runner");
+  let runAnimation;
+  const runAcross=()=>{
+    if(runAnimation)runAnimation.stop();
+    runAnimation=animate(runner,{x:[-90,window.innerWidth+90]},{duration:23,repeat:Infinity,ease:"linear"});
+  };
+  runAcross();
+  window.addEventListener("resize",runAcross,{passive:true});
+
+  const animateScores=()=>document.querySelectorAll(".sc i u:not([data-motion])").forEach(bar=>{
+    bar.dataset.motion="ready";
+    animate(bar,{scaleX:[0,1]},{duration:.8,ease:[.22,1,.36,1],delay:.15});
+  });
+  new MutationObserver(animateScores).observe(document.querySelector("main"),{childList:true,subtree:true});
+  animateScores();
+}
 </script>
 </body>
 </html>
