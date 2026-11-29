@@ -704,6 +704,31 @@ def learn_dictionary():
     word = (request.args.get("word") or "").strip()
     if not re.fullmatch(r"[A-Za-z][A-Za-z'-]{0,59}", word):
         raise ApiError(400, "invalid_word", "Enter a single English word.")
+    oxford_id, oxford_key = os.getenv("OXFORD_APP_ID"), os.getenv("OXFORD_APP_KEY")
+    if oxford_id and oxford_key:
+        try:
+            response = requests.get(
+                "https://od-api.oxforddictionaries.com/api/v2/entries/en-gb/" + requests.utils.quote(word.lower()),
+                headers={"app_id": oxford_id, "app_key": oxford_key, "Accept": "application/json"}, timeout=8,
+            )
+            if response.status_code == 404:
+                raise ApiError(404, "word_not_found", "No dictionary entry found. Check the spelling and try again.")
+            response.raise_for_status()
+            result = response.json()["results"][0]
+            lexical = result["lexicalEntries"][0]
+            lexical_entry = lexical["entries"][0]
+            sense = lexical_entry["senses"][0]
+            definition = (sense.get("definitions") or [""])[0]
+            if not definition:
+                raise ValueError("Oxford returned no definition")
+            pronunciations = lexical_entry.get("pronunciations", [])
+            pronunciation = next((p for p in pronunciations if p.get("phoneticSpelling")), {})
+            return jsonify(word=word, phonetic=pronunciation.get("phoneticSpelling", ""), audio=pronunciation.get("audioFile", ""), definition=definition)
+        except ApiError:
+            raise
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
+            app.logger.warning("Oxford dictionary lookup failed: %s", exc)
+            raise ApiError(503, "dictionary_unavailable", "The Oxford dictionary is temporarily unavailable. Please try again.")
     try:
         response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(word), timeout=8)
         if response.status_code == 404:
@@ -725,8 +750,7 @@ def learn_dictionary():
         audio = next((p.get("audio") for p in entry.get("phonetics", []) if p.get("audio")), "")
         if not definitions:
             raise ValueError("Dictionary provider returned no definitions")
-        syllables = re.findall(r"[aeiouy]+[^aeiouy]*|[^aeiouy]+$", word.lower())
-        return jsonify(word=word, phonetic=phonetic, audio=audio, syllables="·".join(syllables) or word, definitions=definitions[:8], synonyms=sorted(synonyms)[:12], antonyms=sorted(antonyms)[:12], examples=examples[:4])
+        return jsonify(word=word, phonetic=phonetic, audio=audio, definition=definitions[0]["definition"])
     except ApiError:
         raise
     except (requests.RequestException, ValueError, IndexError) as exc:
@@ -738,12 +762,8 @@ def learn_dictionary():
             matches = fallback.json()
             defs = matches[0].get("defs", []) if matches and matches[0].get("word", "").lower() == word.lower() else []
             if defs:
-                definitions = []
-                for definition in defs[:8]:
-                    part, separator, text = definition.partition(" ")
-                    definitions.append({"part": part.rstrip(":"), "definition": text if separator else definition})
-                syllables = re.findall(r"[aeiouy]+[^aeiouy]*|[^aeiouy]+$", word.lower())
-                return jsonify(word=word, phonetic="", audio="", syllables="·".join(syllables) or word, definitions=definitions, synonyms=[], antonyms=[], examples=[])
+                definition = re.sub(r"^[a-z]+\s*:\s*", "", defs[0], flags=re.IGNORECASE)
+                return jsonify(word=word, phonetic="", audio="", definition=definition)
         except (requests.RequestException, ValueError, IndexError, AttributeError) as fallback_exc:
             app.logger.warning("Fallback dictionary lookup failed: %s", fallback_exc)
         raise ApiError(503, "dictionary_unavailable", "I couldn't reach the dictionary services. Please try again in a moment.")

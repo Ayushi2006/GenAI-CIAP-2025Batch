@@ -16,7 +16,7 @@ Live : https://speakwell-2102508449.vercel.app/
 - Saves learning points, streaks, badges and lesson unlocks to the signed-in account
 - Celebrates each completed level with a full-screen dancing cat and confetti
 
-Dictionary lookup uses the Free Dictionary API. The speaking translator uses the browser's speech recognition, then MyMemory to provide an English meaning for recognized Hindi, German, Kannada or Bengali speech. Speech recognition requires microphone permission in a supported browser. Pronunciation playback uses dictionary audio when available and the browser's speech synthesis. No additional API keys are required for these learning tools.
+Dictionary lookup shows one meaning and pronunciation. Set `OXFORD_APP_ID` and `OXFORD_APP_KEY` to use Oxford Languages content; without them, the app uses the Free Dictionary API with Datamuse as a definitions fallback. Oxford API credentials are available through [Oxford Languages](https://developer.oxforddictionaries.com/). Pronunciation uses provider audio when available and browser speech synthesis otherwise. The speaking translator uses the browser's speech recognition, then MyMemory to provide an English meaning for recognized Hindi, German, Kannada or Bengali speech. Speech recognition requires microphone permission in a supported browser.
 
 ## How to run
 1. Install the needed packages: `pip install -r requirements.txt`
