@@ -756,13 +756,32 @@ def learn_translate():
     if not isinstance(text, str) or not text.strip() or len(text) > 4500 or source not in native_languages or target != "en":
         raise ApiError(400, "invalid_translation", "Speak or enter text in Bengali, Hindi, Kannada, or German and translate it into English.")
     try:
-        response = requests.get("https://api.mymemory.translated.net/get", params={"q": text.strip(), "langpair": source + "|" + target}, timeout=12)
-        response.raise_for_status()
-        result = response.json()
-        translated = result.get("responseData", {}).get("translatedText")
-        if result.get("responseStatus") != 200 or not translated:
-            raise ValueError("Translation provider returned no translation")
-        return jsonify(translation=translated)
+        # MyMemory limits each query by UTF-8 bytes, so Bengali reaches the
+        # limit after far fewer characters than Latin-script languages.
+        # Split on word boundaries while keeping each request below 500 bytes.
+        chunks, current = [], ""
+        for word in text.strip().split():
+            candidate = f"{current} {word}" if current else word
+            if len(candidate.encode("utf-8")) > 450 and current:
+                chunks.append(current)
+                current = word
+            else:
+                current = candidate
+            if len(current.encode("utf-8")) > 450:
+                raise ApiError(400, "invalid_translation", "A single word is too long to translate. Please try a shorter phrase.")
+        if current:
+            chunks.append(current)
+
+        translations = []
+        for chunk in chunks:
+            response = requests.get("https://api.mymemory.translated.net/get", params={"q": chunk, "langpair": source + "|" + target}, timeout=12)
+            response.raise_for_status()
+            result = response.json()
+            translated = result.get("responseData", {}).get("translatedText")
+            if result.get("responseStatus") != 200 or not translated:
+                raise ValueError("Translation provider returned no translation")
+            translations.append(translated)
+        return jsonify(translation=" ".join(translations))
     except (requests.RequestException, ValueError) as exc:
         app.logger.warning("Translation failed: %s", exc)
         raise ApiError(503, "translation_unavailable", "Translation is temporarily unavailable. Please try again.")
