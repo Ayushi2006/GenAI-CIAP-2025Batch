@@ -74,6 +74,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS hooks(id TEXT PRIMARY KEY, key_id INTEGER, url TEXT, events TEXT, secret TEXT, created TEXT);
         CREATE TABLE IF NOT EXISTS deliveries(id INTEGER PRIMARY KEY, hook_id TEXT, event TEXT, status INTEGER, created TEXT);
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, key_id INTEGER, user_id TEXT, kind TEXT, summary TEXT, score REAL, result TEXT, created TEXT);
+        CREATE TABLE IF NOT EXISTS learning_progress(user_id TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, last_day TEXT, completed TEXT NOT NULL DEFAULT '[]', badges TEXT NOT NULL DEFAULT '[]', updated TEXT);
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(history)")}
         if "user_id" not in cols:
@@ -605,6 +606,112 @@ def index():
     if not session.get("user_id"):
         return redirect(url_for("login_page"))
     return render_template("index.html", model=MODEL or "automatic (best available)", rate=RATE_LIMIT, csrf_token=session["csrf_token"])
+
+
+@app.get("/ui/learn/progress")
+def learn_progress():
+    user_id = current_user()
+    with db() as c:
+        row = c.execute("SELECT * FROM learning_progress WHERE user_id=?", (user_id,)).fetchone()
+        if not row:
+            c.execute("INSERT INTO learning_progress(user_id,updated) VALUES(?,?)", (user_id, now()))
+            row = c.execute("SELECT * FROM learning_progress WHERE user_id=?", (user_id,)).fetchone()
+    return jsonify(points=row["points"], streak=row["streak"], completed=json.loads(row["completed"]), badges=json.loads(row["badges"]))
+
+
+@app.post("/ui/learn/complete")
+def learn_complete():
+    user_id = current_user()
+    expected, supplied = session.get("csrf_token"), request.headers.get("X-CSRF-Token")
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
+    data = body()
+    level, lesson = data.get("level"), data.get("lesson")
+    if level not in ("Beginner", "Intermediate", "Advanced") or lesson not in ("0", "1", "2"):
+        raise ApiError(400, "invalid_lesson", "Choose a valid learning level and lesson.")
+    day = datetime.now(timezone.utc).date().isoformat()
+    with db() as c:
+        row = c.execute("SELECT * FROM learning_progress WHERE user_id=?", (user_id,)).fetchone()
+        points = row["points"] if row else 0
+        streak = row["streak"] if row else 0
+        last = row["last_day"] if row else None
+        completed = json.loads(row["completed"]) if row else []
+        badges = json.loads(row["badges"]) if row else []
+        key = level + ":" + lesson
+        if key in completed:
+            return jsonify(points=points, streak=streak, completed=completed, badges=badges, earned=0, already_completed=True)
+        lesson_index = int(lesson)
+        if lesson_index and level + ":" + str(lesson_index - 1) not in completed:
+            raise ApiError(403, "lesson_locked", "Complete the previous lesson first.")
+        level_order = ("Beginner", "Intermediate", "Advanced")
+        level_index = level_order.index(level)
+        if level_index and sum(1 for item in completed if item.startswith(level_order[level_index - 1] + ":")) < 3:
+            raise ApiError(403, "level_locked", "Complete the previous level first.")
+        yesterday = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+        streak = streak if last == day else (streak + 1 if last == yesterday else 1)
+        earned = 50 + (25 if level == "Intermediate" else 50 if level == "Advanced" else 0)
+        points += earned
+        completed.append(key)
+        if len(completed) >= 1 and "First steps" not in badges: badges.append("First steps")
+        if streak >= 3 and "On a roll" not in badges: badges.append("On a roll")
+        if points >= 500 and "Word wizard" not in badges: badges.append("Word wizard")
+        c.execute("INSERT INTO learning_progress(user_id,points,streak,last_day,completed,badges,updated) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET points=excluded.points,streak=excluded.streak,last_day=excluded.last_day,completed=excluded.completed,badges=excluded.badges,updated=excluded.updated", (user_id, points, streak, day, json.dumps(completed), json.dumps(badges), now()))
+    return jsonify(points=points, streak=streak, completed=completed, badges=badges, earned=earned, already_completed=False)
+
+
+@app.get("/ui/learn/dictionary")
+def learn_dictionary():
+    word = (request.args.get("word") or "").strip()
+    if not re.fullmatch(r"[A-Za-z][A-Za-z'-]{0,59}", word):
+        raise ApiError(400, "invalid_word", "Enter a single English word.")
+    try:
+        response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(word), timeout=8)
+        if response.status_code == 404:
+            raise ApiError(404, "word_not_found", "No dictionary entry found. Check the spelling and try again.")
+        response.raise_for_status()
+        entries = response.json()
+        entry = entries[0]
+        meanings = entry.get("meanings", [])
+        definitions, synonyms, antonyms, examples = [], set(), set(), []
+        for meaning in meanings:
+            for item in meaning.get("definitions", []):
+                definitions.append({"part": meaning.get("partOfSpeech", ""), "definition": item.get("definition", "")})
+                synonyms.update(item.get("synonyms", [])); antonyms.update(item.get("antonyms", []))
+                if item.get("example"): examples.append(item["example"])
+            synonyms.update(meaning.get("synonyms", [])); antonyms.update(meaning.get("antonyms", []))
+        phonetic = next((p.get("text") for p in entry.get("phonetics", []) if p.get("text")), entry.get("phonetic", ""))
+        audio = next((p.get("audio") for p in entry.get("phonetics", []) if p.get("audio")), "")
+        syllables = re.findall(r"[aeiouy]+[^aeiouy]*|[^aeiouy]+$", word.lower())
+        return jsonify(word=entry.get("word", word), phonetic=phonetic, audio=audio, syllables="·".join(syllables) or word, definitions=definitions[:8], synonyms=sorted(synonyms)[:12], antonyms=sorted(antonyms)[:12], examples=examples[:4])
+    except ApiError:
+        raise
+    except (requests.RequestException, ValueError, IndexError) as exc:
+        app.logger.warning("Dictionary lookup failed: %s", exc)
+        raise ApiError(503, "dictionary_unavailable", "The dictionary is temporarily unavailable. Please try again.")
+
+
+@app.post("/ui/learn/translate")
+def learn_translate():
+    data = body()
+    expected, supplied = session.get("csrf_token"), request.headers.get("X-CSRF-Token")
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
+    text = data.get("text", "")
+    languages = {"en", "bn", "hi", "kn", "de", "fr", "es", "te", "ta"}
+    source, target = data.get("source"), data.get("target")
+    if not isinstance(text, str) or not text.strip() or len(text) > 4500 or source not in languages or target not in languages or source == target:
+        raise ApiError(400, "invalid_translation", "Enter text (up to 4,500 characters) and choose two different supported languages.")
+    try:
+        response = requests.get("https://api.mymemory.translated.net/get", params={"q": text.strip(), "langpair": source + "|" + target}, timeout=12)
+        response.raise_for_status()
+        result = response.json()
+        translated = result.get("responseData", {}).get("translatedText")
+        if result.get("responseStatus") != 200 or not translated:
+            raise ValueError("Translation provider returned no translation")
+        return jsonify(translation=translated)
+    except (requests.RequestException, ValueError) as exc:
+        app.logger.warning("Translation failed: %s", exc)
+        raise ApiError(503, "translation_unavailable", "Translation is temporarily unavailable. Please try again.")
 
 
 @app.post("/ui/<kind>")
