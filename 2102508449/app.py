@@ -54,6 +54,16 @@ FILLERS = [
     "kind of",
     "i mean",
 ]
+LOGIN_IDIOMS = [
+    ("Piece of cake", "Something very easy to do.", "That first grammar quiz was a piece of cake!"),
+    ("Break the ice", "To make people feel more relaxed when meeting.", "A friendly joke helped break the ice at the new class."),
+    ("Under the weather", "Feeling a little sick or unwell.", "I stayed home because I was feeling under the weather."),
+    ("A blessing in disguise", "Something that seems bad at first but turns out well.", "Missing the bus was a blessing in disguise; I met an old friend while waiting."),
+    ("Once in a blue moon", "Very rarely.", "We eat dessert for breakfast once in a blue moon."),
+    ("Hit the books", "To begin studying seriously.", "I have an exam tomorrow, so it is time to hit the books."),
+    ("Spill the beans", "To reveal a secret or surprise.", "Don't spill the beans about the birthday party!"),
+    ("Cost an arm and a leg", "To be extremely expensive.", "That designer bag costs an arm and a leg."),
+]
 
 
 class ApiError(Exception):
@@ -75,6 +85,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS deliveries(id INTEGER PRIMARY KEY, hook_id TEXT, event TEXT, status INTEGER, created TEXT);
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, key_id INTEGER, user_id TEXT, kind TEXT, summary TEXT, score REAL, result TEXT, created TEXT);
         CREATE TABLE IF NOT EXISTS learning_progress(user_id TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, last_day TEXT, completed TEXT NOT NULL DEFAULT '[]', badges TEXT NOT NULL DEFAULT '[]', updated TEXT);
+        CREATE TABLE IF NOT EXISTS login_idioms(user_id TEXT PRIMARY KEY, idiom TEXT NOT NULL);
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(history)")}
         if "user_id" not in cols:
@@ -607,8 +618,15 @@ def auth_callback():
         raise ApiError(403, "invalid_account", "GitHub did not return a valid account.")
     session.clear()
     session.permanent = True
-    session["user_id"] = "github:" + str(profile["id"])
+    user_id = "github:" + str(profile["id"])
+    with db() as c:
+        previous = c.execute("SELECT idiom FROM login_idioms WHERE user_id=?", (user_id,)).fetchone()
+        choices = [item for item in LOGIN_IDIOMS if not previous or item[0] != previous["idiom"]]
+        idiom = secrets.choice(choices or LOGIN_IDIOMS)
+        c.execute("INSERT INTO login_idioms(user_id,idiom) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET idiom=excluded.idiom", (user_id, idiom[0]))
+    session["user_id"] = user_id
     session["csrf_token"] = secrets.token_urlsafe(32)
+    session["login_idiom"] = {"phrase": idiom[0], "meaning": idiom[1], "example": idiom[2]}
     return redirect(url_for("index"))
 
 
@@ -626,7 +644,8 @@ def auth_logout():
 def index():
     if not session.get("user_id"):
         return redirect(url_for("login_page"))
-    return render_template("index.html", model=MODEL or "automatic (best available)", rate=RATE_LIMIT, csrf_token=session["csrf_token"])
+    idiom = session.pop("login_idiom", None)
+    return render_template("index.html", model=MODEL or "automatic (best available)", rate=RATE_LIMIT, csrf_token=session["csrf_token"], login_idiom=idiom)
 
 
 @app.get("/ui/learn/progress")
@@ -718,10 +737,10 @@ def learn_translate():
     if not expected or not supplied or not hmac.compare_digest(expected, supplied):
         raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
     text = data.get("text", "")
-    languages = {"en", "bn", "hi", "kn", "de", "fr", "es", "te", "ta"}
+    native_languages = {"bn", "hi", "kn", "de"}
     source, target = data.get("source"), data.get("target")
-    if not isinstance(text, str) or not text.strip() or len(text) > 4500 or source not in languages or target not in languages or source == target:
-        raise ApiError(400, "invalid_translation", "Enter text (up to 4,500 characters) and choose two different supported languages.")
+    if not isinstance(text, str) or not text.strip() or len(text) > 4500 or source not in native_languages or target != "en":
+        raise ApiError(400, "invalid_translation", "Speak or enter text in Bengali, Hindi, Kannada, or German and translate it into English.")
     try:
         response = requests.get("https://api.mymemory.translated.net/get", params={"q": text.strip(), "langpair": source + "|" + target}, timeout=12)
         response.raise_for_status()
