@@ -117,7 +117,7 @@ def _pick_model(key):
         page_token = None
         seen_tokens = set()
         while True:
-            params = {"pageSize": 100}
+            params = {"pageSize": 1000}
             if page_token:
                 params["pageToken"] = page_token
             r = requests.get(
@@ -143,8 +143,8 @@ def _pick_model(key):
                 break
             seen_tokens.add(page_token)
     except (requests.RequestException, ValueError, KeyError):
-        with _model_cache_lock:
-            _model_cache[fingerprint] = (time.monotonic(), ())
+        # Do not cache discovery failures: the request path can still try the
+        # current Gemini aliases, and the next call should refresh the list.
         return []
 
     eligible = []
@@ -154,7 +154,9 @@ def _pick_model(key):
             continue
         if "preview" in n or "exp" in n or "thinking" in n:
             continue
-        if not re.match(r"^gemini-(?:[0-9]+(?:\.[0-9]+)?)-(?:pro|flash|flash-lite)(?:-|$)", n):
+        if n not in ("gemini-flash-lite-latest", "gemini-flash-latest") and not re.match(
+            r"^gemini-(?:[0-9]+(?:\.[0-9]+)?)-(?:pro|flash|flash-lite)(?:-|$)", n
+        ):
             continue
         eligible.append(name)
 
@@ -162,10 +164,15 @@ def _pick_model(key):
         n = name.lower()
         version = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
         version_score = float(version.group(1)) if version else 0
-        family_score = 3 if "-pro" in n else (2 if "-flash" in n and "lite" not in n else 1)
-        return (version_score, family_score, name)
+        # Prefer the low-latency Flash-Lite family, then Flash, then Pro.
+        # Speed class comes before version so a newer Pro never outranks Flash.
+        family_score = 3 if "flash-lite" in n else (2 if "-flash" in n else 1)
+        return (family_score, version_score, name)
 
-    models = sorted(set(eligible), key=rank, reverse=True)
+    # The rolling aliases keep working across model retirements. Try these
+    # first, then every eligible model in speed-first order.
+    aliases = ["gemini-flash-lite-latest", "gemini-flash-latest"]
+    models = list(dict.fromkeys([*aliases, *sorted(set(eligible), key=rank, reverse=True)]))
     with _model_cache_lock:
         _model_cache[fingerprint] = (time.monotonic(), tuple(models))
     return models
@@ -181,11 +188,14 @@ def gemini(prompt):
     discovered = _pick_model(key)
     models = list(dict.fromkeys([*discovered, *([MODEL] if MODEL else [])]))
     if not models:
-        raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key.")
+        # This should be rare (the rolling aliases are always supplied by
+        # _pick_model), but retain a final route for manually configured keys.
+        raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key. Check GEMINI_API_KEY and retry.")
     r = None
     response_model = None
     last_error = None
     saw_busy = False
+    last_attempt_was_network_error = False
     for model in models:
         if time.monotonic() >= deadline:
             break
@@ -193,24 +203,35 @@ def gemini(prompt):
         if remaining < 1:
             break
         try:
-            r = _call(model, key, prompt, timeout=min(15, remaining))
+            r = _call(model, key, prompt, timeout=min(10, remaining))
             response_model = model
+            last_attempt_was_network_error = False
         except requests.RequestException as exc:
             last_error = exc
+            last_attempt_was_network_error = True
             continue
         if r.status_code == 200:
             break
-        if r.status_code in (429, 500, 503, 504):
+        if r.status_code in (408, 425, 429, 500, 502, 503, 504):
             saw_busy = True
+            app.logger.warning("Gemini model %s returned %s; trying the next available model.", model, r.status_code)
             continue
-        if r.status_code == 404:
+        if r.status_code in (403, 404):
             continue
         break
     if r is None:
-        if saw_busy:
-            raise ApiError(503, "model_busy", "Gemini is busy right now. Please try again in a minute.")
-        raise ApiError(502, "upstream_unreachable", "Could not reach the Gemini API.") from last_error
-    if r.status_code in (429, 503, 504) or (saw_busy and r.status_code != 200):
+        raise ApiError(
+            503,
+            "gemini_temporarily_unavailable",
+            "Gemini did not respond on the available models. Please retry shortly; your work is safe.",
+        ) from last_error
+    if last_attempt_was_network_error:
+        raise ApiError(
+            503,
+            "gemini_temporarily_unavailable",
+            "Gemini did not respond on the fallback models. Please retry shortly; your work is safe.",
+        ) from last_error
+    if r.status_code in (408, 425, 429, 500, 502, 503, 504) or (saw_busy and r.status_code != 200):
         raise ApiError(
             503, "model_busy", "Gemini is busy right now. Please try again in a minute."
         )
