@@ -10,13 +10,13 @@ Live : https://speakwell-2102508449.vercel.app/
 - Asks practice questions (like interviews) and scores your answers
 - Keeps a history of your sessions
 - Lets other apps use it through an API key and sends them updates (webhooks)
-- Adds a dictionary with IPA, definitions, related words and audio pronunciation
+- Adds a dictionary with pronunciations and multiple definitions for words and phrases
 - Translates spoken Hindi, German, Kannada and Bengali into English
 - Teaches grammar through short quizzes and sentence fixes across three progressive levels
 - Saves learning points, streaks, badges and lesson unlocks to the signed-in account
-- Celebrates each completed level with a full-screen dancing cat and confetti
+- Celebrates each completed level with a full-screen animation and confetti
 
-Dictionary lookup shows one meaning and pronunciation using the Free Dictionary API, with Datamuse as a definitions fallback. Pronunciation uses provider audio when available and browser speech synthesis otherwise. The speaking translator uses the browser's speech recognition, then MyMemory to provide an English meaning for recognized Hindi, German, Kannada or Bengali speech. Speech recognition requires microphone permission in a supported browser.
+Dictionary lookup shows pronunciation and multiple definitions using the Free Dictionary API, with Datamuse as a definitions fallback. Pronunciation uses provider audio when available and browser speech synthesis otherwise. The speaking translator uses the browser's speech recognition, then MyMemory to provide an English meaning for recognized Hindi, German, Kannada or Bengali speech. Speech recognition requires microphone permission in a supported browser.
 
 ## How to run
 1. Install the needed packages: `pip install -r requirements.txt`

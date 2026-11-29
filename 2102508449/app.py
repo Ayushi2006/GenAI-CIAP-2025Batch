@@ -1,4 +1,5 @@
 import os, re, json, time, hmac, hashlib, secrets, sqlite3, tempfile, threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
 import requests
@@ -97,7 +98,6 @@ now = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
 sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
 
 
-# ---------- Gemini ----------
 def _call(model, key, prompt, timeout=15):
     return requests.post(
         f"{API}/models/{model}:generateContent",
@@ -154,8 +154,6 @@ def _pick_model(key):
                 break
             seen_tokens.add(page_token)
     except (requests.RequestException, ValueError, KeyError):
-        # Do not cache discovery failures: the request path can still try the
-        # current Gemini aliases, and the next call should refresh the list.
         return []
 
     eligible = []
@@ -175,13 +173,9 @@ def _pick_model(key):
         n = name.lower()
         version = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
         version_score = float(version.group(1)) if version else 0
-        # Prefer the low-latency Flash-Lite family, then Flash, then Pro.
-        # Speed class comes before version so a newer Pro never outranks Flash.
         family_score = 3 if "flash-lite" in n else (2 if "-flash" in n else 1)
         return (family_score, version_score, name)
 
-    # The rolling aliases keep working across model retirements. Try these
-    # first, then every eligible model in speed-first order.
     aliases = ["gemini-flash-lite-latest", "gemini-flash-latest"]
     models = list(dict.fromkeys([*aliases, *sorted(set(eligible), key=rank, reverse=True)]))
     with _model_cache_lock:
@@ -199,8 +193,6 @@ def gemini(prompt):
     discovered = _pick_model(key)
     models = list(dict.fromkeys([*discovered, *([MODEL] if MODEL else [])]))
     if not models:
-        # This should be rare (the rolling aliases are always supplied by
-        # _pick_model), but retain a final route for manually configured keys.
         raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key. Check GEMINI_API_KEY and retry.")
     r = None
     response_model = None
@@ -270,7 +262,6 @@ def gemini(prompt):
     )
 
 
-# ---------- Prompts ----------
 ROLE = "You are an expert English communication coach for non-native and native speakers. Respond with JSON only, no commentary. Scores are integers 0-100."
 
 
@@ -331,7 +322,6 @@ def metrics(text, seconds):
     return m
 
 
-# ---------- Validation ----------
 def s(d, k, lo=1, hi=8000, default=None):
     v = d.get(k, default)
     if not isinstance(v, str):
@@ -417,7 +407,6 @@ KINDS = {
 }
 
 
-# ---------- Webhooks ----------
 def deliver(hook, event, payload):
     body = json.dumps({"event": event, "created": now(), "data": payload})
     sig = hmac.new(hook["secret"].encode(), body.encode(), hashlib.sha256).hexdigest()
@@ -456,10 +445,9 @@ def fire(key_id, event, payload):
     [t.start() for t in threads]
     [
         t.join(timeout=6) for t in threads
-    ]  # serverless: finish before the function freezes
+    ]
 
 
-# ---------- Core ----------
 def run(kind, data, key_id=None, user_id=None):
     validate, prompt, event = KINDS[kind]
     clean = validate(data or {})
@@ -582,7 +570,6 @@ def body():
     return d
 
 
-# ---------- Web UI routes (same-origin, no key) ----------
 def current_user():
     user_id = session.get("user_id")
     if not user_id:
@@ -699,49 +686,63 @@ def learn_complete():
     return jsonify(points=points, streak=streak, completed=completed, badges=badges, earned=earned, already_completed=False)
 
 
+def dictionary_entry(phrase):
+    provider_unavailable = False
+    try:
+        response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(phrase), timeout=8)
+        if response.status_code == 404:
+            entries = []
+        else:
+            response.raise_for_status()
+            entries = response.json()
+            if not isinstance(entries, list):
+                provider_unavailable = True
+                entries = []
+        if isinstance(entries, list) and entries and isinstance(entries[0], dict):
+            entry = entries[0]
+            definitions = [{"part": meaning.get("partOfSpeech", ""), "definition": item.get("definition", "")} for meaning in entry.get("meanings", []) for item in meaning.get("definitions", []) if item.get("definition")]
+            if definitions:
+                phonetic = next((p.get("text") for p in entry.get("phonetics", []) if p.get("text")), entry.get("phonetic", ""))
+                audio = next((p.get("audio") for p in entry.get("phonetics", []) if p.get("audio")), "")
+                return {"word": phrase, "phonetic": phonetic, "audio": audio, "definitions": definitions[:8]}
+            provider_unavailable = True
+    except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
+        provider_unavailable = True
+        app.logger.warning("Dictionary lookup failed for %s: %s", phrase, exc)
+    try:
+        fallback = requests.get("https://api.datamuse.com/words", params={"sp": phrase, "md": "d", "max": 5}, timeout=8)
+        fallback.raise_for_status()
+        matches = fallback.json()
+        exact = [match for match in matches if match.get("word", "").lower() == phrase.lower()]
+        definitions = []
+        for match in exact:
+            for definition in match.get("defs", []):
+                part, separator, meaning = definition.partition(":")
+                definitions.append({"part": part if separator else "", "definition": meaning.strip() if separator else part.strip()})
+        if definitions:
+            return {"word": phrase, "phonetic": "", "audio": "", "definitions": definitions[:8]}
+    except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
+        provider_unavailable = True
+        app.logger.warning("Fallback dictionary lookup failed for %s: %s", phrase, exc)
+    error = "Dictionary search is temporarily unavailable. Please try again." if provider_unavailable else "No dictionary entry found. Check the spelling and try again."
+    return {"word": phrase, "error": error}
+
+
 @app.get("/ui/learn/dictionary")
 def learn_dictionary():
-    word = (request.args.get("word") or "").strip()
-    if not re.fullmatch(r"[A-Za-z][A-Za-z'-]{0,59}", word):
-        raise ApiError(400, "invalid_word", "Enter a single English word.")
-    try:
-        response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(word), timeout=8)
-        if response.status_code == 404:
-            raise ApiError(404, "word_not_found", "No dictionary entry found. Check the spelling and try again.")
-        response.raise_for_status()
-        entries = response.json()
-        if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
-            raise ValueError("Dictionary provider returned no usable entry")
-        entry = entries[0]
-        meanings = entry.get("meanings", [])
-        definitions, synonyms, antonyms, examples = [], set(), set(), []
-        for meaning in meanings:
-            for item in meaning.get("definitions", []):
-                definitions.append({"part": meaning.get("partOfSpeech", ""), "definition": item.get("definition", "")})
-                synonyms.update(item.get("synonyms", [])); antonyms.update(item.get("antonyms", []))
-                if item.get("example"): examples.append(item["example"])
-            synonyms.update(meaning.get("synonyms", [])); antonyms.update(meaning.get("antonyms", []))
-        phonetic = next((p.get("text") for p in entry.get("phonetics", []) if p.get("text")), entry.get("phonetic", ""))
-        audio = next((p.get("audio") for p in entry.get("phonetics", []) if p.get("audio")), "")
-        if not definitions:
-            raise ValueError("Dictionary provider returned no definitions")
-        return jsonify(word=word, phonetic=phonetic, audio=audio, definition=definitions[0]["definition"])
-    except ApiError:
-        raise
-    except (requests.RequestException, ValueError, IndexError) as exc:
-        app.logger.warning("Dictionary lookup failed: %s", exc)
-        # Datamuse is an independent fallback and supplies concise definitions.
-        try:
-            fallback = requests.get("https://api.datamuse.com/words", params={"sp": word, "md": "d", "max": 1}, timeout=8)
-            fallback.raise_for_status()
-            matches = fallback.json()
-            defs = matches[0].get("defs", []) if matches and matches[0].get("word", "").lower() == word.lower() else []
-            if defs:
-                definition = re.sub(r"^[a-z]+\s*:\s*", "", defs[0], flags=re.IGNORECASE)
-                return jsonify(word=word, phonetic="", audio="", definition=definition)
-        except (requests.RequestException, ValueError, IndexError, AttributeError) as fallback_exc:
-            app.logger.warning("Fallback dictionary lookup failed: %s", fallback_exc)
-        raise ApiError(503, "dictionary_unavailable", "I couldn't reach the dictionary services. Please try again in a moment.")
+    query = (request.args.get("word") or "").strip()
+    phrases = [part.strip() for part in query.split(",") if part.strip()]
+    valid_phrase = r"[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,5}"
+    if not phrases or len(phrases) > 8 or any(len(phrase) > 60 or not re.fullmatch(valid_phrase, phrase) for phrase in phrases):
+        raise ApiError(400, "invalid_word", "Enter up to eight English words or phrases, separated by commas.")
+    with ThreadPoolExecutor(max_workers=min(len(phrases), 8)) as pool:
+        entries = list(pool.map(dictionary_entry, phrases))
+    if all("error" in entry for entry in entries):
+        unavailable = any("temporarily unavailable" in entry["error"] for entry in entries)
+        status = 503 if unavailable else 404
+        code = "dictionary_unavailable" if unavailable else "word_not_found"
+        raise ApiError(status, code, "; ".join(f"{entry['word']}: {entry['error']}" for entry in entries))
+    return jsonify(entries=entries)
 
 
 @app.post("/ui/learn/translate")
@@ -756,9 +757,6 @@ def learn_translate():
     if not isinstance(text, str) or not text.strip() or len(text) > 4500 or source not in native_languages or target != "en":
         raise ApiError(400, "invalid_translation", "Speak or enter text in Bengali, Hindi, Kannada, or German and translate it into English.")
     try:
-        # MyMemory limits each query by UTF-8 bytes, so Bengali reaches the
-        # limit after far fewer characters than Latin-script languages.
-        # Split on word boundaries while keeping each request below 500 bytes.
         chunks, current = [], ""
         for word in text.strip().split():
             candidate = f"{current} {word}" if current else word
@@ -817,13 +815,13 @@ def ui_history_item(hid):
         {
             "id": r["id"],
             "kind": r["kind"],
+            "summary": r["summary"],
             "created": r["created"],
             "result": json.loads(r["result"]),
         }
     )
 
 
-# ---------- Public API v1 ----------
 @app.get("/api/v1/health")
 def health():
     return jsonify(
