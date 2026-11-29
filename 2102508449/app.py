@@ -710,6 +710,8 @@ def learn_dictionary():
             raise ApiError(404, "word_not_found", "No dictionary entry found. Check the spelling and try again.")
         response.raise_for_status()
         entries = response.json()
+        if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
+            raise ValueError("Dictionary provider returned no usable entry")
         entry = entries[0]
         meanings = entry.get("meanings", [])
         definitions, synonyms, antonyms, examples = [], set(), set(), []
@@ -721,13 +723,30 @@ def learn_dictionary():
             synonyms.update(meaning.get("synonyms", [])); antonyms.update(meaning.get("antonyms", []))
         phonetic = next((p.get("text") for p in entry.get("phonetics", []) if p.get("text")), entry.get("phonetic", ""))
         audio = next((p.get("audio") for p in entry.get("phonetics", []) if p.get("audio")), "")
+        if not definitions:
+            raise ValueError("Dictionary provider returned no definitions")
         syllables = re.findall(r"[aeiouy]+[^aeiouy]*|[^aeiouy]+$", word.lower())
-        return jsonify(word=entry.get("word", word), phonetic=phonetic, audio=audio, syllables="·".join(syllables) or word, definitions=definitions[:8], synonyms=sorted(synonyms)[:12], antonyms=sorted(antonyms)[:12], examples=examples[:4])
+        return jsonify(word=word, phonetic=phonetic, audio=audio, syllables="·".join(syllables) or word, definitions=definitions[:8], synonyms=sorted(synonyms)[:12], antonyms=sorted(antonyms)[:12], examples=examples[:4])
     except ApiError:
         raise
     except (requests.RequestException, ValueError, IndexError) as exc:
         app.logger.warning("Dictionary lookup failed: %s", exc)
-        raise ApiError(503, "dictionary_unavailable", "The dictionary is temporarily unavailable. Please try again.")
+        # Datamuse is an independent fallback and supplies concise definitions.
+        try:
+            fallback = requests.get("https://api.datamuse.com/words", params={"sp": word, "md": "d", "max": 1}, timeout=8)
+            fallback.raise_for_status()
+            matches = fallback.json()
+            defs = matches[0].get("defs", []) if matches and matches[0].get("word", "").lower() == word.lower() else []
+            if defs:
+                definitions = []
+                for definition in defs[:8]:
+                    part, separator, text = definition.partition(" ")
+                    definitions.append({"part": part.rstrip(":"), "definition": text if separator else definition})
+                syllables = re.findall(r"[aeiouy]+[^aeiouy]*|[^aeiouy]+$", word.lower())
+                return jsonify(word=word, phonetic="", audio="", syllables="·".join(syllables) or word, definitions=definitions, synonyms=[], antonyms=[], examples=[])
+        except (requests.RequestException, ValueError, IndexError, AttributeError) as fallback_exc:
+            app.logger.warning("Fallback dictionary lookup failed: %s", fallback_exc)
+        raise ApiError(503, "dictionary_unavailable", "I couldn't reach the dictionary services. Please try again in a moment.")
 
 
 @app.post("/ui/learn/translate")
