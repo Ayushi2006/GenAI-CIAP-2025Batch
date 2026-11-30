@@ -1,51 +1,820 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in | Speakwell</title>
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{--ink:#18221d;--mut:#69756d;--cream:#f3f2ec;--paper:#fffefa;--line:#d9ddd3;--sage:#245b46;--sage-light:#a5c2ad;--peach:#efb3a0;--ochre:#f4d47e}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;overflow:hidden;position:relative;background-color:#d8dfcf;background-image:url("https://i.pinimg.com/originals/1b/5d/89/1b5d89b17a4df5c1727e9ea8a47792b3.gif");background-size:cover;background-position:center center;background-repeat:no-repeat;background-attachment:fixed;color:var(--ink);font:16px/1.6 "Outfit",system-ui,sans-serif;padding:24px}
-.panel{width:min(100%,440px);position:relative;z-index:2;padding:54px 42px 42px;background:var(--paper);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 50px #26392a12;text-align:center;transition:transform .35s ease,opacity .35s ease}
-h1{font:42px "Playfair Display",Georgia,serif;margin:0 0 8px;letter-spacing:-.025em}p{color:var(--mut);margin:0 0 24px}.button{display:flex;align-items:center;justify-content:center;gap:10px;padding:13px 16px;background:var(--sage);color:#fff;border-radius:10px;text-decoration:none;font-weight:700;transition:background .2s,transform .2s,box-shadow .2s}.button:hover,.button:focus-visible{background:#194633;transform:translateY(-2px);box-shadow:0 7px 16px #245b4626}.button:focus-visible{outline:3px solid #89a933;outline-offset:3px}.note{font-size:13px;margin:20px 0 0}.note.error{padding:12px 14px;border:1px solid #e8b9aa;background:#fff0eb;color:#a54432;border-radius:10px}
-.topper{position:absolute;z-index:3;width:128px;height:116px;left:50%;top:-67px;transform:translateX(-50%);overflow:visible;pointer-events:none}.topper svg{width:100%;height:100%;overflow:visible}.cat-body{fill:#f6e7cb;stroke:#314238;stroke-width:3;stroke-linejoin:round}.cat-ear{fill:var(--peach);stroke:#314238;stroke-width:3;stroke-linejoin:round;transform-box:fill-box;transform-origin:50% 100%;animation:ear-twitch 6s ease-in-out infinite}.cat-eye{fill:#314238;transition:transform .18s ease-out}.cat-blink{animation:blink 5.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.cat-tail{fill:none;stroke:#314238;stroke-width:7;stroke-linecap:round;transform-box:fill-box;transform-origin:18% 55%;animation:tail-sway 3.2s ease-in-out infinite}.cat-paw{fill:#f6e7cb;stroke:#314238;stroke-width:2.5;stroke-linejoin:round;transform-box:fill-box;transform-origin:50% 100%;transition:transform .32s cubic-bezier(.2,.8,.2,1)}.privacy-paws{transform:translateY(20px);opacity:0;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .2s}.panel:is(:hover,:focus-within) .privacy-paws{transform:translateY(0);opacity:1}.cat-question{opacity:0;transition:opacity .2s;fill:#d47d61;font:700 21px "Outfit",sans-serif}.has-error .cat-question{opacity:1}.has-error .cat-face{transform:rotate(-10deg);transform-origin:50% 55%;transition:transform .3s}.has-error .cat-ear{animation:ear-flatten .35s ease-out forwards}.cat-face{transition:transform .3s}.ambient{position:fixed;z-index:1;width:78px;height:76px;opacity:.62;pointer-events:none;filter:drop-shadow(0 4px 6px #26392a12)}.ambient svg{width:100%;height:100%;overflow:visible}.ambient path,.ambient ellipse{stroke:#314238;stroke-width:2.4;stroke-linejoin:round}.ambient .fur{fill:#a5c2ad}.ambient .blush{fill:#efb3a0;stroke:none}.ambient .wave-arm{transform-box:fill-box;transform-origin:90% 90%;animation:wave 3.8s ease-in-out infinite}.ambient .blink{animation:blink 7s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.ambient-one{top:8vh;left:5vw;animation:peek 8s ease-in-out infinite}.ambient-two{right:6vw;bottom:10vh;animation:peek 9s ease-in-out -3s infinite}.ambient-three{left:12vw;bottom:7vh;width:60px;height:58px;animation:peek 10s ease-in-out -5s infinite}.sparkles{position:absolute;inset:-24px;z-index:4;pointer-events:none;opacity:0;color:#d89c5b;font-size:17px}.sparkles i{position:absolute;font-style:normal;animation:float-up .9s ease-out both}.sparkles i:nth-child(1){left:4%;top:43%}.sparkles i:nth-child(2){right:1%;top:17%;animation-delay:.12s}.sparkles i:nth-child(3){right:19%;bottom:10%;animation-delay:.22s}.is-happy .sparkles{opacity:1}.is-happy .panel{animation:happy-bounce .72s ease-in-out}.is-happy .cat-tail{animation-duration:.7s}.is-happy .cat-eye{transform:translateY(-2px)}.is-happy .cat-face{animation:cat-smile .7s ease-in-out}
-@keyframes tail-sway{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(13deg)}}@keyframes ear-twitch{0%,88%,100%{transform:rotate(0)}91%{transform:rotate(-14deg)}95%{transform:rotate(4deg)}}@keyframes ear-flatten{to{transform:rotate(-24deg)}}@keyframes blink{0%,43%,47%,100%{transform:scaleY(1)}45%{transform:scaleY(.12)}}@keyframes peek{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}@keyframes wave{0%,75%,100%{transform:rotate(0)}82%{transform:rotate(-30deg)}90%{transform:rotate(8deg)}}@keyframes float-up{0%{transform:translateY(12px) scale(.4);opacity:0}30%{opacity:1}100%{transform:translateY(-30px) scale(1.1);opacity:0}}@keyframes happy-bounce{0%,100%{transform:translateY(0)}35%{transform:translateY(-9px)}65%{transform:translateY(2px)}}@keyframes cat-smile{50%{transform:translateY(-4px) rotate(4deg)}}
-.ambient-rover{width:70px;height:66px;left:0;bottom:1.5vh;opacity:.92;animation:roam 28s linear infinite}
-@keyframes roam{0%{transform:translate3d(-80px,0,0)}48%{transform:translate3d(calc(100vw + 80px),-5px,0)}50%{transform:translate3d(calc(100vw + 80px),-5px,0) scaleX(-1)}98%,100%{transform:translate3d(-80px,0,0) scaleX(-1)}}
-@media(max-width:520px){body{padding:20px}.panel{padding:48px 24px 28px}.ambient-one{left:-17px;top:9vh}.ambient-two{right:-20px;bottom:5vh}.ambient-three{left:4vw;bottom:2vh}.topper{width:112px;height:104px;top:-59px}h1{font-size:38px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}.ambient{transform:none!important}.cat-eye{transform:none!important}}
-</style>
-</head>
-<body>
-<div class="ambient ambient-one" aria-hidden="true"><svg viewBox="0 0 90 82"><path class="fur" d="M22 70V30L12 9l25 10q10-5 21 0L82 8 72 31v39Q47 81 22 70Z"/><ellipse cx="36" cy="45" rx="2.8" ry="4" fill="#314238" class="blink"/><ellipse cx="58" cy="45" rx="2.8" ry="4" fill="#314238"/><path d="M42 55q5 5 10 0m-5 1q-4 7-9 3m9-3q4 7 9 3" fill="none"/><path class="blush" d="M26 54q6-5 11 1-5 6-11-1Zm32 1q6-6 11-1-5 6-11 1Z"/><path class="wave-arm" d="M65 64q16-4 15-18" fill="none" stroke="#a5c2ad" stroke-width="9" stroke-linecap="round"/></svg></div>
-<div class="ambient ambient-two" aria-hidden="true"><svg viewBox="0 0 90 82"><path class="fur" d="M21 74V33L11 11l25 11q10-5 21 0L82 10 72 34v40Q46 82 21 74Z"/><ellipse cx="36" cy="47" rx="2.8" ry="4" fill="#314238" class="blink"/><ellipse cx="58" cy="47" rx="2.8" ry="4" fill="#314238"/><path d="M42 57q5 5 10 0m-5 1q-4 7-9 3m9-3q4 7 9 3" fill="none"/><path class="blush" d="M26 56q6-5 11 1-5 6-11-1Zm32 1q6-6 11-1-5 6-11 1Z"/><path d="M24 68q-16 5-13-9" fill="none" stroke="#f0cbb3" stroke-width="6" stroke-linecap="round"/></svg></div>
-<div class="ambient ambient-three" aria-hidden="true"><svg viewBox="0 0 90 82"><path class="fur" d="M22 73V34L13 13l24 10q10-5 21 0l24-11-9 23v38Q47 82 22 73Z"/><ellipse cx="36" cy="48" rx="2.8" ry="4" fill="#314238" class="blink"/><ellipse cx="58" cy="48" rx="2.8" ry="4" fill="#314238"/><path d="M42 58q5 5 10 0m-5 1q-4 7-9 3m9-3q4 7 9 3" fill="none"/><path class="blush" d="M26 57q6-5 11 1-5 6-11-1Zm32 1q6-6 11-1-5 6-11 1Z"/></svg></div>
-<div class="ambient ambient-rover" aria-hidden="true"><svg viewBox="0 0 90 82"><path class="fur" d="M19 68q-9-10 0-17l3-27 18 13q11-4 21 1l16-15 1 32q0 18-23 22H38q-11 0-19-9Z"/><path d="M23 26 39 38l-2-15Zm38 14 17-14-1 17Z" fill="#efb3a0"/><ellipse cx="38" cy="48" rx="2.7" ry="3.8" fill="#314238"/><ellipse cx="57" cy="48" rx="2.7" ry="3.8" fill="#314238"/><path d="m44 56 3 2 3-2m-3 2q-4 6-8 2m8-2q4 6 8 2" fill="none"/><path d="M22 69q-13 9-13-2" fill="none" stroke="#a5c2ad" stroke-width="6" stroke-linecap="round"/><path class="wave-arm" d="M61 67q10-3 11-13" fill="none" stroke="#a5c2ad" stroke-width="8" stroke-linecap="round"/></svg></div>
-<main class="panel{% if error %} has-error{% endif %}" id="login-card" data-error="{{ 'true' if error else 'false' }}">
-  <div class="topper" aria-hidden="true"><svg viewBox="0 0 128 116">
-    <path class="cat-tail" d="M38 84Q13 99 24 72Q29 60 19 55"/>
-    <path class="cat-body" d="M35 82q0-20 9-29 4-17 20-18 20 1 24 19 8 8 8 28v9H35Z"/>
-    <g class="cat-face"><path class="cat-body cat-ear" d="m43 49 1-25 20 14q11-3 20 1l17-15-2 28q-5 23-28 24-22-2-28-27Z"/><path d="m49 31 1 15 11-8zm45 1-1 15-11-8z" fill="#efb3a0"/>
-      <g class="cat-blink"><ellipse cx="59" cy="52" rx="3.4" ry="4.6" fill="#314238"/><ellipse cx="80" cy="52" rx="3.4" ry="4.6" fill="#314238"/></g><circle class="cat-eye" cx="59" cy="51" r="1.5" fill="#fffefa"/><circle class="cat-eye" cx="80" cy="51" r="1.5" fill="#fffefa"/><path d="m67 61 3 2 3-2m-3 2q-3 5-7 2m7-2q3 5 7 2" fill="none" stroke="#314238" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="53" cy="61" rx="4" ry="2.4" fill="#efb3a0" opacity=".78"/><ellipse cx="86" cy="61" rx="4" ry="2.4" fill="#efb3a0" opacity=".78"/></g>
-    <g class="privacy-paws"><path class="cat-paw" d="M51 81q-7-15 1-21 8-4 12 6l2 15q-8 6-15 0Z"/><path class="cat-paw" d="M73 81q-2-15 6-20 8-2 11 7l-1 14q-8 6-16-1Z"/><path d="M56 70q3-4 6 0m16 0q3-4 6 0" fill="none" stroke="#d99583" stroke-width="1.6" stroke-linecap="round"/></g>
-    <text class="cat-question" x="99" y="28">?</text>
-  </svg></div>
-  <h1>Speakwell<span style="color:#245b46">.</span></h1>
-  <p>Sign in or create your Speakwell account to keep your practice private and saved.</p>
-  {% if error %}<p class="note error" role="alert">{{ error }}</p>{% endif %}
-  {% if configured %}<a class="button" id="signin" href="/auth/login"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.54v-2.1c-3.1.67-3.76-1.31-3.76-1.31-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.72 1.15 1.72 1.15 1 .1.77 2.07 3.59 1.57.1-.73.39-1.23.7-1.52-2.48-.28-5.09-1.24-5.09-5.5 0-1.22.44-2.22 1.15-3-.11-.29-.5-1.43.11-2.98 0 0 .94-.3 3.05 1.15a10.6 10.6 0 0 1 5.55 0c2.11-1.45 3.05-1.15 3.05-1.15.61 1.55.22 2.69.11 2.98.72.78 1.15 1.78 1.15 3 0 4.27-2.61 5.21-5.1 5.49.4.35.75 1.02.75 2.06v3.06c0 .3.2.65.76.54A11.1 11.1 0 0 0 12 .9Z"/></svg>Continue with GitHub</a>{% else %}<p class="note">Sign-in is not configured yet. Add the GitHub OAuth and session settings in Vercel.</p>{% endif %}
-  <a href="/guest" class="note" style="display:block;margin-top:16px">Continue as guest</a>
-</main>
-<script>
-(()=>{const card=document.getElementById("login-card"),link=document.getElementById("signin"),eyes=document.querySelectorAll(".cat-eye");let redirectTimer;
-  function lookAt(point){const r=card.getBoundingClientRect(),cx=r.left+r.width/2,dx=Math.max(-1,Math.min(1,(point-cx)/(r.width*.42)));eyes.forEach((eye,i)=>eye.style.transform="translate("+(dx*2.1)+"px, "+((i?1:-1)*Math.abs(dx)*.45)+"px)")}
-  card.addEventListener("pointermove",e=>lookAt(e.clientX));card.addEventListener("pointerleave",()=>eyes.forEach(eye=>eye.style.transform=""));
-  link?.addEventListener("focus",()=>lookAt(link.getBoundingClientRect().left+link.offsetWidth/2));
-  link?.addEventListener("click",e=>{if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;e.preventDefault();card.classList.add("is-happy");clearTimeout(redirectTimer);redirectTimer=setTimeout(()=>{window.location.href=link.href},420)});
-})();
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in | Speakwell</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #18221d;
+        --mut: #69756d;
+        --cream: #f3f2ec;
+        --paper: #fffefa;
+        --line: #d9ddd3;
+        --sage: #245b46;
+        --sage-light: #a5c2ad;
+        --peach: #efb3a0;
+        --ochre: #f4d47e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        position: relative;
+        background-color: #d8dfcf;
+        background-image: url("https://i.pinimg.com/originals/1b/5d/89/1b5d89b17a4df5c1727e9ea8a47792b3.gif");
+        background-size: cover;
+        background-position: center center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+        color: var(--ink);
+        font:
+          16px/1.6 "Outfit",
+          system-ui,
+          sans-serif;
+        padding: 24px;
+      }
+      .panel {
+        width: min(100%, 440px);
+        position: relative;
+        z-index: 2;
+        padding: 54px 42px 42px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        box-shadow: 0 18px 50px #26392a12;
+        text-align: center;
+        transition:
+          transform 0.35s ease,
+          opacity 0.35s ease;
+      }
+      h1 {
+        font:
+          42px "Playfair Display",
+          Georgia,
+          serif;
+        margin: 0 0 8px;
+        letter-spacing: -0.025em;
+      }
+      p {
+        color: var(--mut);
+        margin: 0 0 24px;
+      }
+      .button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 13px 16px;
+        background: var(--sage);
+        color: #fff;
+        border-radius: 10px;
+        text-decoration: none;
+        font-weight: 700;
+        transition:
+          background 0.2s,
+          transform 0.2s,
+          box-shadow 0.2s;
+      }
+      .button:hover,
+      .button:focus-visible {
+        background: #194633;
+        transform: translateY(-2px);
+        box-shadow: 0 7px 16px #245b4626;
+      }
+      .button:focus-visible {
+        outline: 3px solid #89a933;
+        outline-offset: 3px;
+      }
+      .note {
+        font-size: 13px;
+        margin: 20px 0 0;
+      }
+      .note.error {
+        padding: 12px 14px;
+        border: 1px solid #e8b9aa;
+        background: #fff0eb;
+        color: #a54432;
+        border-radius: 10px;
+      }
+      #auth-form {
+        display: grid;
+        gap: 10px;
+        margin-bottom: 6px;
+      }
+      #auth-form input {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--ink);
+        font: inherit;
+      }
+      #auth-form input:focus-visible {
+        outline: 3px solid #89a933;
+        outline-offset: 2px;
+      }
+      #auth-form button.button {
+        width: 100%;
+        border: 0;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      #auth-form button.button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      #auth-form .note {
+        margin: 0;
+      }
+      #auth-toggle {
+        color: var(--sage);
+      }
+      .note.divider {
+        margin: 14px 0;
+      }
+      .topper {
+        position: absolute;
+        z-index: 3;
+        width: 128px;
+        height: 116px;
+        left: 50%;
+        top: -67px;
+        transform: translateX(-50%);
+        overflow: visible;
+        pointer-events: none;
+      }
+      .topper svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .cat-body {
+        fill: #f6e7cb;
+        stroke: #314238;
+        stroke-width: 3;
+        stroke-linejoin: round;
+      }
+      .cat-ear {
+        fill: var(--peach);
+        stroke: #314238;
+        stroke-width: 3;
+        stroke-linejoin: round;
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        animation: ear-twitch 6s ease-in-out infinite;
+      }
+      .cat-eye {
+        fill: #314238;
+        transition: transform 0.18s ease-out;
+      }
+      .cat-blink {
+        animation: blink 5.8s ease-in-out infinite;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .cat-tail {
+        fill: none;
+        stroke: #314238;
+        stroke-width: 7;
+        stroke-linecap: round;
+        transform-box: fill-box;
+        transform-origin: 18% 55%;
+        animation: tail-sway 3.2s ease-in-out infinite;
+      }
+      .cat-paw {
+        fill: #f6e7cb;
+        stroke: #314238;
+        stroke-width: 2.5;
+        stroke-linejoin: round;
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .privacy-paws {
+        transform: translateY(20px);
+        opacity: 0;
+        transition:
+          transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+          opacity 0.2s;
+      }
+      .panel:is(:hover, :focus-within) .privacy-paws {
+        transform: translateY(0);
+        opacity: 1;
+      }
+      .cat-question {
+        opacity: 0;
+        transition: opacity 0.2s;
+        fill: #d47d61;
+        font:
+          700 21px "Outfit",
+          sans-serif;
+      }
+      .has-error .cat-question {
+        opacity: 1;
+      }
+      .has-error .cat-face {
+        transform: rotate(-10deg);
+        transform-origin: 50% 55%;
+        transition: transform 0.3s;
+      }
+      .has-error .cat-ear {
+        animation: ear-flatten 0.35s ease-out forwards;
+      }
+      .cat-face {
+        transition: transform 0.3s;
+      }
+      .ambient {
+        position: fixed;
+        z-index: 1;
+        width: 78px;
+        height: 76px;
+        opacity: 0.62;
+        pointer-events: none;
+        filter: drop-shadow(0 4px 6px #26392a12);
+      }
+      .ambient svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .ambient path,
+      .ambient ellipse {
+        stroke: #314238;
+        stroke-width: 2.4;
+        stroke-linejoin: round;
+      }
+      .ambient .fur {
+        fill: #a5c2ad;
+      }
+      .ambient .blush {
+        fill: #efb3a0;
+        stroke: none;
+      }
+      .ambient .wave-arm {
+        transform-box: fill-box;
+        transform-origin: 90% 90%;
+        animation: wave 3.8s ease-in-out infinite;
+      }
+      .ambient .blink {
+        animation: blink 7s ease-in-out infinite;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      .ambient-one {
+        top: 8vh;
+        left: 5vw;
+        animation: peek 8s ease-in-out infinite;
+      }
+      .ambient-two {
+        right: 6vw;
+        bottom: 10vh;
+        animation: peek 9s ease-in-out -3s infinite;
+      }
+      .ambient-three {
+        left: 12vw;
+        bottom: 7vh;
+        width: 60px;
+        height: 58px;
+        animation: peek 10s ease-in-out -5s infinite;
+      }
+      .sparkles {
+        position: absolute;
+        inset: -24px;
+        z-index: 4;
+        pointer-events: none;
+        opacity: 0;
+        color: #d89c5b;
+        font-size: 17px;
+      }
+      .sparkles i {
+        position: absolute;
+        font-style: normal;
+        animation: float-up 0.9s ease-out both;
+      }
+      .sparkles i:nth-child(1) {
+        left: 4%;
+        top: 43%;
+      }
+      .sparkles i:nth-child(2) {
+        right: 1%;
+        top: 17%;
+        animation-delay: 0.12s;
+      }
+      .sparkles i:nth-child(3) {
+        right: 19%;
+        bottom: 10%;
+        animation-delay: 0.22s;
+      }
+      .is-happy .sparkles {
+        opacity: 1;
+      }
+      .is-happy .panel {
+        animation: happy-bounce 0.72s ease-in-out;
+      }
+      .is-happy .cat-tail {
+        animation-duration: 0.7s;
+      }
+      .is-happy .cat-eye {
+        transform: translateY(-2px);
+      }
+      .is-happy .cat-face {
+        animation: cat-smile 0.7s ease-in-out;
+      }
+      @keyframes tail-sway {
+        0%,
+        100% {
+          transform: rotate(-7deg);
+        }
+        50% {
+          transform: rotate(13deg);
+        }
+      }
+      @keyframes ear-twitch {
+        0%,
+        88%,
+        100% {
+          transform: rotate(0);
+        }
+        91% {
+          transform: rotate(-14deg);
+        }
+        95% {
+          transform: rotate(4deg);
+        }
+      }
+      @keyframes ear-flatten {
+        to {
+          transform: rotate(-24deg);
+        }
+      }
+      @keyframes blink {
+        0%,
+        43%,
+        47%,
+        100% {
+          transform: scaleY(1);
+        }
+        45% {
+          transform: scaleY(0.12);
+        }
+      }
+      @keyframes peek {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-5px);
+        }
+      }
+      @keyframes wave {
+        0%,
+        75%,
+        100% {
+          transform: rotate(0);
+        }
+        82% {
+          transform: rotate(-30deg);
+        }
+        90% {
+          transform: rotate(8deg);
+        }
+      }
+      @keyframes float-up {
+        0% {
+          transform: translateY(12px) scale(0.4);
+          opacity: 0;
+        }
+        30% {
+          opacity: 1;
+        }
+        100% {
+          transform: translateY(-30px) scale(1.1);
+          opacity: 0;
+        }
+      }
+      @keyframes happy-bounce {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        35% {
+          transform: translateY(-9px);
+        }
+        65% {
+          transform: translateY(2px);
+        }
+      }
+      @keyframes cat-smile {
+        50% {
+          transform: translateY(-4px) rotate(4deg);
+        }
+      }
+      .ambient-rover {
+        width: 70px;
+        height: 66px;
+        left: 0;
+        bottom: 1.5vh;
+        opacity: 0.92;
+        animation: roam 28s linear infinite;
+      }
+      @keyframes roam {
+        0% {
+          transform: translate3d(-80px, 0, 0);
+        }
+        48% {
+          transform: translate3d(calc(100vw + 80px), -5px, 0);
+        }
+        50% {
+          transform: translate3d(calc(100vw + 80px), -5px, 0) scaleX(-1);
+        }
+        98%,
+        100% {
+          transform: translate3d(-80px, 0, 0) scaleX(-1);
+        }
+      }
+      @media (max-width: 520px) {
+        body {
+          padding: 20px;
+        }
+        .panel {
+          padding: 48px 24px 28px;
+        }
+        .ambient-one {
+          left: -17px;
+          top: 9vh;
+        }
+        .ambient-two {
+          right: -20px;
+          bottom: 5vh;
+        }
+        .ambient-three {
+          left: 4vw;
+          bottom: 2vh;
+        }
+        .topper {
+          width: 112px;
+          height: 104px;
+          top: -59px;
+        }
+        h1 {
+          font-size: 38px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          animation: none !important;
+          transition: none !important;
+        }
+        .ambient {
+          transform: none !important;
+        }
+        .cat-eye {
+          transform: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ambient ambient-one" aria-hidden="true">
+      <svg viewBox="0 0 90 82">
+        <path
+          class="fur"
+          d="M22 70V30L12 9l25 10q10-5 21 0L82 8 72 31v39Q47 81 22 70Z"
+        />
+        <ellipse cx="36" cy="45" rx="2.8" ry="4" fill="#314238" class="blink" />
+        <ellipse cx="58" cy="45" rx="2.8" ry="4" fill="#314238" />
+        <path d="M42 55q5 5 10 0m-5 1q-4 7-9 3m9-3q4 7 9 3" fill="none" />
+        <path
+          class="blush"
+          d="M26 54q6-5 11 1-5 6-11-1Zm32 1q6-6 11-1-5 6-11 1Z"
+        />
+        <path
+          class="wave-arm"
+          d="M65 64q16-4 15-18"
+          fill="none"
+          stroke="#a5c2ad"
+          stroke-width="9"
+          stroke-linecap="round"
+        />
+      </svg>
+    </div>
+    <div class="ambient ambient-two" aria-hidden="true">
+      <svg viewBox="0 0 90 82">
+        <path
+          class="fur"
+          d="M21 74V33L11 11l25 11q10-5 21 0L82 10 72 34v40Q46 82 21 74Z"
+        />
+        <ellipse cx="36" cy="47" rx="2.8" ry="4" fill="#314238" class="blink" />
+        <ellipse cx="58" cy="47" rx="2.8" ry="4" fill="#314238" />
+        <path d="M42 57q5 5 10 0m-5 1q-4 7-9 3m9-3q4 7 9 3" fill="none" />
+        <path
+          class="blush"
+          d="M26 56q6-5 11 1-5 6-11-1Zm32 1q6-6 11-1-5 6-11 1Z"
+        />
+        <path
+          d="M24 68q-16 5-13-9"
+          fill="none"
+          stroke="#f0cbb3"
+          stroke-width="6"
+          stroke-linecap="round"
+        />
+      </svg>
+    </div>
+    <div class="ambient ambient-three" aria-hidden="true">
+      <svg viewBox="0 0 90 82">
+        <path
+          class="fur"
+          d="M22 73V34L13 13l24 10q10-5 21 0l24-11-9 23v38Q47 82 22 73Z"
+        />
+        <ellipse cx="36" cy="48" rx="2.8" ry="4" fill="#314238" class="blink" />
+        <ellipse cx="58" cy="48" rx="2.8" ry="4" fill="#314238" />
+        <path d="M42 58q5 5 10 0m-5 1q-4 7-9 3m9-3q4 7 9 3" fill="none" />
+        <path
+          class="blush"
+          d="M26 57q6-5 11 1-5 6-11-1Zm32 1q6-6 11-1-5 6-11 1Z"
+        />
+      </svg>
+    </div>
+    <div class="ambient ambient-rover" aria-hidden="true">
+      <svg viewBox="0 0 90 82">
+        <path
+          class="fur"
+          d="M19 68q-9-10 0-17l3-27 18 13q11-4 21 1l16-15 1 32q0 18-23 22H38q-11 0-19-9Z"
+        />
+        <path d="M23 26 39 38l-2-15Zm38 14 17-14-1 17Z" fill="#efb3a0" />
+        <ellipse cx="38" cy="48" rx="2.7" ry="3.8" fill="#314238" />
+        <ellipse cx="57" cy="48" rx="2.7" ry="3.8" fill="#314238" />
+        <path d="m44 56 3 2 3-2m-3 2q-4 6-8 2m8-2q4 6 8 2" fill="none" />
+        <path
+          d="M22 69q-13 9-13-2"
+          fill="none"
+          stroke="#a5c2ad"
+          stroke-width="6"
+          stroke-linecap="round"
+        />
+        <path
+          class="wave-arm"
+          d="M61 67q10-3 11-13"
+          fill="none"
+          stroke="#a5c2ad"
+          stroke-width="8"
+          stroke-linecap="round"
+        />
+      </svg>
+    </div>
+    <main
+      class="panel{% if error %} has-error{% endif %}"
+      id="login-card"
+      data-error="{{ 'true' if error else 'false' }}"
+    >
+      <div class="topper" aria-hidden="true">
+        <svg viewBox="0 0 128 116">
+          <path class="cat-tail" d="M38 84Q13 99 24 72Q29 60 19 55" />
+          <path
+            class="cat-body"
+            d="M35 82q0-20 9-29 4-17 20-18 20 1 24 19 8 8 8 28v9H35Z"
+          />
+          <g class="cat-face">
+            <path
+              class="cat-body cat-ear"
+              d="m43 49 1-25 20 14q11-3 20 1l17-15-2 28q-5 23-28 24-22-2-28-27Z"
+            />
+            <path d="m49 31 1 15 11-8zm45 1-1 15-11-8z" fill="#efb3a0" />
+            <g class="cat-blink">
+              <ellipse cx="59" cy="52" rx="3.4" ry="4.6" fill="#314238" />
+              <ellipse cx="80" cy="52" rx="3.4" ry="4.6" fill="#314238" />
+            </g>
+            <circle class="cat-eye" cx="59" cy="51" r="1.5" fill="#fffefa" />
+            <circle class="cat-eye" cx="80" cy="51" r="1.5" fill="#fffefa" />
+            <path
+              d="m67 61 3 2 3-2m-3 2q-3 5-7 2m7-2q3 5 7 2"
+              fill="none"
+              stroke="#314238"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+            <ellipse
+              cx="53"
+              cy="61"
+              rx="4"
+              ry="2.4"
+              fill="#efb3a0"
+              opacity=".78"
+            />
+            <ellipse
+              cx="86"
+              cy="61"
+              rx="4"
+              ry="2.4"
+              fill="#efb3a0"
+              opacity=".78"
+            />
+          </g>
+          <g class="privacy-paws">
+            <path
+              class="cat-paw"
+              d="M51 81q-7-15 1-21 8-4 12 6l2 15q-8 6-15 0Z"
+            />
+            <path
+              class="cat-paw"
+              d="M73 81q-2-15 6-20 8-2 11 7l-1 14q-8 6-16-1Z"
+            />
+            <path
+              d="M56 70q3-4 6 0m16 0q3-4 6 0"
+              fill="none"
+              stroke="#d99583"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </g>
+          <text class="cat-question" x="99" y="28">?</text>
+        </svg>
+      </div>
+      <h1>Speakwell<span style="color: #245b46">.</span></h1>
+      <p>
+        Sign in or create your Speakwell account to keep your practice private
+        and saved.
+      </p>
+      {% if error %}
+      <p class="note error" role="alert">{{ error }}</p>
+      {% endif %}
+      <form id="auth-form" novalidate>
+        <input
+          type="email"
+          id="auth-email"
+          placeholder="Email"
+          autocomplete="email"
+          maxlength="254"
+          aria-label="Email"
+          required
+        />
+        <input
+          type="password"
+          id="auth-password"
+          placeholder="Password"
+          autocomplete="current-password"
+          maxlength="128"
+          aria-label="Password"
+          required
+        />
+        <p class="note error" id="auth-error" role="alert" hidden></p>
+        <button class="button" type="submit" id="auth-submit">Sign in</button>
+        <a href="#" class="note" id="auth-toggle" style="display: block"
+          >New here? Create an account</a
+        >
+      </form>
+      <p class="note divider">or</p>
+      {% if configured %}<a class="button" id="signin" href="/auth/login"
+        ><svg
+          aria-hidden="true"
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+        >
+          <path
+            d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.54v-2.1c-3.1.67-3.76-1.31-3.76-1.31-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.72 1.15 1.72 1.15 1 .1.77 2.07 3.59 1.57.1-.73.39-1.23.7-1.52-2.48-.28-5.09-1.24-5.09-5.5 0-1.22.44-2.22 1.15-3-.11-.29-.5-1.43.11-2.98 0 0 .94-.3 3.05 1.15a10.6 10.6 0 0 1 5.55 0c2.11-1.45 3.05-1.15 3.05-1.15.61 1.55.22 2.69.11 2.98.72.78 1.15 1.78 1.15 3 0 4.27-2.61 5.21-5.1 5.49.4.35.75 1.02.75 2.06v3.06c0 .3.2.65.76.54A11.1 11.1 0 0 0 12 .9Z"
+          /></svg
+        >Continue with GitHub</a
+      >{% else %}
+      <p class="note">
+        Sign-in is not configured yet. Add the GitHub OAuth and session settings
+        in Vercel.
+      </p>
+      {% endif %}
+      <a href="/guest" class="note" style="display: block; margin-top: 16px"
+        >Continue as guest</a
+      >
+    </main>
+    <script>
+      (() => {
+        const card = document.getElementById("login-card"),
+          link = document.getElementById("signin"),
+          eyes = document.querySelectorAll(".cat-eye");
+        let redirectTimer;
+        function lookAt(point) {
+          const r = card.getBoundingClientRect(),
+            cx = r.left + r.width / 2,
+            dx = Math.max(-1, Math.min(1, (point - cx) / (r.width * 0.42)));
+          eyes.forEach(
+            (eye, i) =>
+              (eye.style.transform =
+                "translate(" +
+                dx * 2.1 +
+                "px, " +
+                (i ? 1 : -1) * Math.abs(dx) * 0.45 +
+                "px)"),
+          );
+        }
+        card.addEventListener("pointermove", (e) => lookAt(e.clientX));
+        card.addEventListener("pointerleave", () =>
+          eyes.forEach((eye) => (eye.style.transform = "")),
+        );
+        link?.addEventListener("focus", () =>
+          lookAt(link.getBoundingClientRect().left + link.offsetWidth / 2),
+        );
+        const form = document.getElementById("auth-form"),
+          email = document.getElementById("auth-email"),
+          password = document.getElementById("auth-password"),
+          submit = document.getElementById("auth-submit"),
+          toggle = document.getElementById("auth-toggle"),
+          errorBox = document.getElementById("auth-error");
+        let registering = false;
+        const showError = (msg) => {
+          errorBox.textContent = msg;
+          errorBox.hidden = !msg;
+          card.classList.toggle("has-error", !!msg);
+        };
+        toggle.addEventListener("click", (e) => {
+          e.preventDefault();
+          registering = !registering;
+          submit.textContent = registering ? "Create account" : "Sign in";
+          toggle.textContent = registering
+            ? "Already have an account? Sign in"
+            : "New here? Create an account";
+          password.autocomplete = registering
+            ? "new-password"
+            : "current-password";
+          password.placeholder = registering
+            ? "Password (8+ characters)"
+            : "Password";
+          showError("");
+        });
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          showError("");
+          if (!email.value.trim() || !password.value) {
+            showError("Enter your email and password.");
+            return;
+          }
+          if (registering && password.value.length < 8) {
+            showError("Password must be at least 8 characters.");
+            return;
+          }
+          submit.disabled = true;
+          try {
+            const r = await fetch(
+              registering ? "/auth/register" : "/auth/signin",
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-CSRF-Token": "{{ csrf_token }}",
+                },
+                body: JSON.stringify({
+                  email: email.value,
+                  password: password.value,
+                }),
+              },
+            );
+            let j = {};
+            try {
+              j = await r.json();
+            } catch {}
+            if (!r.ok) {
+              showError(
+                j.error?.message || "Something went wrong. Please try again.",
+              );
+              return;
+            }
+            card.classList.add("is-happy");
+            setTimeout(() => {
+              window.location.href = "/";
+            }, 400);
+          } catch {
+            showError("Could not reach the server. Please try again.");
+          } finally {
+            submit.disabled = false;
+          }
+        });
+        link?.addEventListener("click", (e) => {
+          if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+            return;
+          e.preventDefault();
+          card.classList.add("is-happy");
+          clearTimeout(redirectTimer);
+          redirectTimer = setTimeout(() => {
+            window.location.href = link.href;
+          }, 420);
+        });
+      })();
+    </script>
+  </body>
 </html>

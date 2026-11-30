@@ -1,4 +1,4 @@
-import os, re, json, time, hmac, hashlib, secrets, sqlite3, tempfile, threading
+import os, io, re, json, time, hmac, base64, hashlib, secrets, sqlite3, tempfile, threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
@@ -7,6 +7,7 @@ from flask import Flask, request, jsonify, render_template, redirect, url_for, s
 from authlib.integrations.flask_client import OAuth
 from authlib.integrations.base_client.errors import OAuthError
 from werkzeug.exceptions import HTTPException
+from werkzeug.security import generate_password_hash, check_password_hash
 from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
@@ -18,6 +19,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     SESSION_REFRESH_EACH_REQUEST=False,
+    MAX_CONTENT_LENGTH=4_400_000,
 )
 oauth = OAuth(app)
 github = None
@@ -112,6 +114,7 @@ def init_db():
             c.execute("CREATE TABLE IF NOT EXISTS history(id BIGSERIAL PRIMARY KEY, key_id BIGINT, user_id TEXT, kind TEXT, summary TEXT, score DOUBLE PRECISION, result TEXT, created TEXT)")
             c.execute("CREATE TABLE IF NOT EXISTS learning_progress(user_id TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, last_day TEXT, completed TEXT NOT NULL DEFAULT '[]', badges TEXT NOT NULL DEFAULT '[]', updated TEXT)")
             c.execute("CREATE TABLE IF NOT EXISTS login_idioms(user_id TEXT PRIMARY KEY, idiom TEXT NOT NULL)")
+            c.execute("CREATE TABLE IF NOT EXISTS users(id BIGSERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created TEXT)")
             c.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS user_id TEXT")
         return
     with db() as c:
@@ -122,6 +125,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, key_id INTEGER, user_id TEXT, kind TEXT, summary TEXT, score REAL, result TEXT, created TEXT);
         CREATE TABLE IF NOT EXISTS learning_progress(user_id TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, last_day TEXT, completed TEXT NOT NULL DEFAULT '[]', badges TEXT NOT NULL DEFAULT '[]', updated TEXT);
         CREATE TABLE IF NOT EXISTS login_idioms(user_id TEXT PRIMARY KEY, idiom TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, created TEXT);
         """)
         cols = {r[1] for r in c.execute("PRAGMA table_info(history)")}
         if "user_id" not in cols:
@@ -133,13 +137,16 @@ now = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds")
 sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
 
 
-def _call(model, key, prompt, timeout=15):
+def _call(model, key, prompt, timeout=15, audio=None):
+    parts = [{"text": prompt}]
+    if audio:
+        parts.append({"inline_data": {"mime_type": audio[0], "data": base64.b64encode(audio[1]).decode()}})
     return requests.post(
         f"{API}/models/{model}:generateContent",
         headers={"x-goog-api-key": key},
         timeout=timeout,
         json={
-            "contents": [{"parts": [{"text": prompt}]}],
+            "contents": [{"parts": parts}],
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "temperature": 0.4,
@@ -218,17 +225,17 @@ def _pick_model(key):
     return models
 
 
-def gemini(prompt):
+def gemini(prompt, audio=None):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise ApiError(
-            503, "gemini_not_configured", "GEMINI_API_KEY is not set on the server."
+            503, "gemini_not_configured", "The analysis service is not configured on the server."
         )
     deadline = time.monotonic() + 49
     discovered = _pick_model(key)
     models = list(dict.fromkeys([*discovered, *([MODEL] if MODEL else [])]))
     if not models:
-        raise ApiError(503, "models_unavailable", "No Gemini text models are available for this API key. Check GEMINI_API_KEY and retry.")
+        raise ApiError(503, "models_unavailable", "The analysis service is unavailable right now. Please retry shortly.")
     r = None
     response_model = None
     last_error = None
@@ -241,7 +248,7 @@ def gemini(prompt):
         if remaining < 1:
             break
         try:
-            r = _call(model, key, prompt, timeout=min(10, remaining))
+            r = _call(model, key, prompt, timeout=min(25 if audio else 10, remaining), audio=audio)
             response_model = model
             last_attempt_was_network_error = False
         except requests.RequestException as exc:
@@ -261,17 +268,17 @@ def gemini(prompt):
         raise ApiError(
             503,
             "gemini_temporarily_unavailable",
-            "Gemini did not respond on the available models. Please retry shortly; your work is safe.",
+            "The analysis service did not respond. Please retry shortly; your work is safe.",
         ) from last_error
     if last_attempt_was_network_error:
         raise ApiError(
             503,
             "gemini_temporarily_unavailable",
-            "Gemini did not respond on the fallback models. Please retry shortly; your work is safe.",
+            "The analysis service did not respond. Please retry shortly; your work is safe.",
         ) from last_error
     if r.status_code in (408, 425, 429, 500, 502, 503, 504) or (saw_busy and r.status_code != 200):
         raise ApiError(
-            503, "model_busy", "Gemini is busy right now. Please try again in a minute."
+            503, "model_busy", "The analysis service is busy right now. Please try again in a minute."
         )
     if r.status_code != 200:
         try:
@@ -283,7 +290,7 @@ def gemini(prompt):
         raise ApiError(
             502,
             "upstream_error",
-            f"Gemini API returned status {r.status_code}.",
+            f"The analysis service returned status {r.status_code}.",
         )
     try:
         text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -293,7 +300,7 @@ def gemini(prompt):
     except (KeyError, IndexError, TypeError, ValueError):
         pass
     raise ApiError(
-        502, "bad_upstream_response", "The model returned an unreadable response."
+        502, "bad_upstream_response", "The analysis service returned an unreadable response."
     )
 
 
@@ -309,6 +316,13 @@ Return JSON: {{"scores":{{"grammar":int,"vocabulary":int,"clarity":int,"fluency"
 Limit corrections to the 8 most important.
 TEXT:
 \"\"\"{d['text']}\"\"\""""
+
+
+def p_analyze_audio(d):
+    return (
+        p_analyze({**d, "text": "(The speech to evaluate is in the attached audio recording. Transcribe it faithfully, then evaluate the transcript.)"})
+        + '\nAlso include a top-level "transcript" field with the verbatim transcript of the audio (empty string if there is no speech).'
+    )
 
 
 def p_presentation(d):
@@ -489,13 +503,18 @@ def run(kind, data, key_id=None, user_id=None):
     result = gemini(prompt(clean))
     if kind == "analyze":
         result["metrics"] = metrics(clean["text"], clean["duration_seconds"])
-    score = (result.get("scores") or {}).get("overall")
     summary = (
         clean.get("text")
         or clean.get("outline")
         or clean.get("answer")
         or clean.get("scenario")
-    )[:120]
+    )
+    return record(kind, event, summary, result, key_id, user_id)
+
+
+def record(kind, event, summary, result, key_id, user_id):
+    score = (result.get("scores") or {}).get("overall")
+    summary = summary[:120]
     with db() as c:
         cur = c.execute(
             "INSERT INTO history(key_id,user_id,kind,summary,score,result,created) VALUES(?,?,?,?,?,?,?) RETURNING id",
@@ -571,6 +590,11 @@ def nf(_):
     return jsonify(error={"code": "not_found", "message": "Resource not found."}), 404
 
 
+@app.errorhandler(413)
+def too_large(_):
+    return jsonify(error={"code": "file_too_large", "message": "This file is too large. The limit is 4 MB."}), 413
+
+
 @app.errorhandler(405)
 def na(_):
     return (
@@ -634,9 +658,87 @@ def save_user_activity(user_id, kind, summary, result):
     return activity_id
 
 
+EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}")
+DUMMY_HASH = generate_password_hash("placeholder-password")
+_auth_hits = {}
+
+
+def require_csrf():
+    expected, supplied = session.get("csrf_token"), request.headers.get("X-CSRF-Token")
+    if not expected or not supplied or not hmac.compare_digest(supplied, expected):
+        raise ApiError(403, "csrf_failed", "Refresh the page and try again.")
+
+
+def throttle(*keys, limit=10):
+    stamp = time.time()
+    for key in keys:
+        window = [t for t in _auth_hits.get(key, []) if stamp - t < 60]
+        if len(window) >= limit:
+            raise ApiError(429, "too_many_attempts", "Too many attempts. Please wait a minute and try again.")
+        _auth_hits[key] = window + [stamp]
+
+
+def start_session(user_id):
+    session.clear()
+    session.permanent = True
+    with db() as c:
+        previous = c.execute("SELECT idiom FROM login_idioms WHERE user_id=?", (user_id,)).fetchone()
+        choices = [item for item in LOGIN_IDIOMS if not previous or item[0] != previous["idiom"]]
+        idiom = secrets.choice(choices or LOGIN_IDIOMS)
+        c.execute("INSERT INTO login_idioms(user_id,idiom) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET idiom=excluded.idiom", (user_id, idiom[0]))
+    session["user_id"] = user_id
+    session["csrf_token"] = secrets.token_urlsafe(32)
+    session["login_idiom"] = {"phrase": idiom[0], "meaning": idiom[1], "example": idiom[2]}
+
+
+def credentials():
+    data = body()
+    email, password = data.get("email"), data.get("password")
+    if not isinstance(email, str) or not isinstance(password, str):
+        raise ApiError(400, "invalid_request", "Email and password are required.")
+    return email.strip().lower(), password
+
+
 @app.get("/login")
 def login_page():
-    return render_template("login.html", configured=bool(github and app.secret_key))
+    if not session.get("csrf_token"):
+        session["csrf_token"] = secrets.token_urlsafe(32)
+    return render_template("login.html", configured=bool(github and app.secret_key), csrf_token=session["csrf_token"])
+
+
+@app.post("/auth/register")
+def auth_register():
+    if not app.secret_key:
+        raise ApiError(503, "auth_not_configured", "Sign-in is not configured on the server.")
+    require_csrf()
+    email, password = credentials()
+    if len(email) > 254 or not EMAIL_RE.fullmatch(email):
+        raise ApiError(400, "invalid_email", "Enter a valid email address.")
+    if not 8 <= len(password) <= 128:
+        raise ApiError(400, "invalid_password", "Password must be between 8 and 128 characters.")
+    throttle("reg:" + (request.remote_addr or ""))
+    with db() as c:
+        row = c.execute("INSERT INTO users(email,password_hash,created) VALUES(?,?,?) ON CONFLICT(email) DO NOTHING RETURNING id", (email, generate_password_hash(password), now())).fetchone()
+    if not row:
+        raise ApiError(409, "email_taken", "An account with this email already exists. Try signing in.")
+    start_session("local:" + str(row["id"]))
+    return jsonify(ok=True)
+
+
+@app.post("/auth/signin")
+def auth_signin():
+    if not app.secret_key:
+        raise ApiError(503, "auth_not_configured", "Sign-in is not configured on the server.")
+    require_csrf()
+    email, password = credentials()
+    throttle("login:" + email, "login-ip:" + (request.remote_addr or ""))
+    with db() as c:
+        row = c.execute("SELECT id,password_hash FROM users WHERE email=?", (email,)).fetchone()
+    valid = check_password_hash(row["password_hash"] if row else DUMMY_HASH, password)
+    if not row or not valid:
+        raise ApiError(401, "invalid_credentials", "Incorrect email or password.")
+    start_session("local:" + str(row["id"]))
+    return jsonify(ok=True)
 
 
 @app.get("/guest")
@@ -669,17 +771,7 @@ def auth_callback():
         return render_template("login.html", configured=True, error="GitHub sign-in did not complete. Please try again."), 400
     if not isinstance(profile, dict) or not profile.get("id"):
         raise ApiError(403, "invalid_account", "GitHub did not return a valid account.")
-    session.clear()
-    session.permanent = True
-    user_id = "github:" + str(profile["id"])
-    with db() as c:
-        previous = c.execute("SELECT idiom FROM login_idioms WHERE user_id=?", (user_id,)).fetchone()
-        choices = [item for item in LOGIN_IDIOMS if not previous or item[0] != previous["idiom"]]
-        idiom = secrets.choice(choices or LOGIN_IDIOMS)
-        c.execute("INSERT INTO login_idioms(user_id,idiom) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET idiom=excluded.idiom", (user_id, idiom[0]))
-    session["user_id"] = user_id
-    session["csrf_token"] = secrets.token_urlsafe(32)
-    session["login_idiom"] = {"phrase": idiom[0], "meaning": idiom[1], "example": idiom[2]}
+    start_session("github:" + str(profile["id"]))
     return redirect(url_for("index"))
 
 
@@ -700,7 +792,7 @@ def index():
         session["guest_id"] = "guest:" + secrets.token_urlsafe(24)
         session["csrf_token"] = secrets.token_urlsafe(32)
     idiom = session.pop("login_idiom", None)
-    return render_template("index.html", model=MODEL or "automatic (best available)", rate=RATE_LIMIT, csrf_token=session["csrf_token"], login_idiom=idiom)
+    return render_template("index.html", rate=RATE_LIMIT, csrf_token=session["csrf_token"], login_idiom=idiom)
 
 
 @app.get("/ui/learn/progress")
@@ -754,7 +846,13 @@ def learn_complete():
     return jsonify(points=points, streak=streak, completed=completed, badges=badges, earned=earned, already_completed=False)
 
 
+NOT_RECOGNIZED = "This word isn’t recognized in standard English"
+VALID_PHRASE = re.compile(r"[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,5}")
+
+
 def dictionary_entry(phrase):
+    if len(phrase) > 60 or not VALID_PHRASE.fullmatch(phrase):
+        return {"word": phrase[:60], "error": NOT_RECOGNIZED}
     provider_unavailable = False
     try:
         response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(phrase, safe=""), timeout=8)
@@ -792,7 +890,7 @@ def dictionary_entry(phrase):
     except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
         provider_unavailable = True
         app.logger.warning("Fallback dictionary lookup failed for %s: %s", phrase, exc)
-    error = "Dictionary search is temporarily unavailable. Please try again." if provider_unavailable else f"No definitions found for '{phrase}'"
+    error = "Dictionary search is temporarily unavailable. Please try again." if provider_unavailable else NOT_RECOGNIZED
     return {"word": phrase, "error": error}
 
 
@@ -801,18 +899,13 @@ def learn_dictionary():
     user_id = current_user()
     query = (request.args.get("word") or "").strip()
     phrases = [part.strip() for part in query.split(",") if part.strip()]
-    valid_phrase = r"[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,5}"
-    if not phrases or len(phrases) > 8 or any(len(phrase) > 60 or not re.fullmatch(valid_phrase, phrase) for phrase in phrases):
+    if not phrases or len(phrases) > 8:
         raise ApiError(400, "invalid_word", "Enter up to eight English words or phrases, separated by commas.")
     with ThreadPoolExecutor(max_workers=min(len(phrases), 8)) as pool:
         entries = list(pool.map(dictionary_entry, phrases))
+    if any("temporarily unavailable" in entry.get("error", "") for entry in entries) and all("error" in entry for entry in entries):
+        raise ApiError(503, "dictionary_unavailable", "Dictionary search is temporarily unavailable. Please try again.")
     save_user_activity(user_id, "dictionary", ", ".join(phrases), {"entries": entries})
-    if all("error" in entry for entry in entries):
-        unavailable = any("temporarily unavailable" in entry["error"] for entry in entries)
-        status = 503 if unavailable else 404
-        code = "dictionary_unavailable" if unavailable else "word_not_found"
-        message = entries[0]["error"] if len(entries) == 1 else "; ".join(entry["error"] for entry in entries)
-        raise ApiError(status, code, message)
     return jsonify(entries=entries)
 
 
@@ -857,6 +950,73 @@ def learn_translate():
     except (requests.RequestException, ValueError) as exc:
         app.logger.warning("Translation failed: %s", exc)
         raise ApiError(503, "translation_unavailable", "Translation is temporarily unavailable. Please try again.")
+
+
+UPLOAD_LIMIT = 4_000_000
+UPLOAD_TEXT_LIMIT = 30000
+TEXT_TYPES = {".txt", ".md", ".pdf", ".docx"}
+AUDIO_TYPES = {".mp3": "audio/mp3", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac", ".aac": "audio/aac", ".webm": "audio/webm"}
+CONTEXTS = ("speech", "presentation", "interview", "email", "conversation")
+
+
+def extract_text(ext, data):
+    try:
+        if ext in (".txt", ".md"):
+            text = data.decode("utf-8-sig", errors="replace")
+        elif ext == ".pdf":
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(data))
+            if reader.is_encrypted:
+                raise ApiError(400, "unreadable_file", "Password-protected PDFs are not supported.")
+            text = "\n".join((page.extract_text() or "") for page in reader.pages[:60])
+        else:
+            from docx import Document
+            doc = Document(io.BytesIO(data))
+            cells = [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
+            text = "\n".join([p.text for p in doc.paragraphs] + cells)
+    except ApiError:
+        raise
+    except Exception:
+        raise ApiError(400, "unreadable_file", "This file could not be read. Check that it is a valid document.")
+    text = re.sub(r"\n\s*\n+", "\n\n", text.replace("\x00", "")).strip()
+    if len(text) < 20:
+        raise ApiError(422, "no_text", "No readable text was found in this file. Scanned documents are not supported.")
+    return text[:UPLOAD_TEXT_LIMIT]
+
+
+@app.post("/ui/upload")
+def ui_upload():
+    user_id = current_user()
+    require_csrf()
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        raise ApiError(400, "invalid_request", "Choose a file to upload.")
+    name = os.path.basename(upload.filename.replace("\\", "/"))[:120]
+    ext = os.path.splitext(name)[1].lower()
+    if ext not in TEXT_TYPES and ext not in AUDIO_TYPES:
+        raise ApiError(400, "unsupported_file", "Upload a .txt, .md, .pdf or .docx transcript, or a .mp3, .wav, .m4a, .ogg, .flac, .aac or .webm recording.")
+    data = upload.read(UPLOAD_LIMIT + 1)
+    if not data:
+        raise ApiError(400, "invalid_request", "This file is empty.")
+    if len(data) > UPLOAD_LIMIT:
+        raise ApiError(413, "file_too_large", "This file is too large. The limit is 4 MB.")
+    context = request.form.get("context", "speech")
+    if context not in CONTEXTS:
+        raise ApiError(400, "invalid_request", "'context' must be speech, presentation, interview, email or conversation.")
+    duration = num(request.form, "duration_seconds", 0, 0, 7200)
+    clean = {"context": context, "duration_seconds": duration}
+    if ext in AUDIO_TYPES:
+        result = gemini(p_analyze_audio({**clean, "text": ""}), (AUDIO_TYPES[ext], data))
+        transcript = str(result.get("transcript") or "").strip()
+        if len(transcript) < 20:
+            raise ApiError(422, "no_speech", "No clear speech was found in this recording.")
+        result["transcript"] = transcript[:UPLOAD_TEXT_LIMIT]
+    else:
+        transcript = extract_text(ext, data)
+        result = gemini(p_analyze({**clean, "text": transcript}))
+    result["metrics"] = metrics(transcript, duration)
+    result["source"] = name
+    return jsonify(record("analyze", "analysis.completed", name + ": " + transcript, result, None, user_id))
 
 
 @app.post("/ui/<kind>")
