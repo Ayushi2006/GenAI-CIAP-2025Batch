@@ -31,6 +31,7 @@ if os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"):
         api_base_url="https://api.github.com/",
         client_kwargs={"scope": "read:user"},
     )
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DB_PATH = os.getenv("DB_PATH", os.path.join(tempfile.gettempdir(), "speakwell.db"))
 MODEL = (os.getenv("GEMINI_MODEL") or "").strip().removeprefix("models/")
 API = "https://generativelanguage.googleapis.com/v1beta"
@@ -73,12 +74,46 @@ class ApiError(Exception):
 
 
 def db():
+    if DATABASE_URL:
+        import psycopg
+        from psycopg.rows import dict_row
+        return PostgresDB(psycopg.connect(DATABASE_URL, row_factory=dict_row))
     c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
     return c
 
 
+class PostgresDB:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            if exc_type:
+                self.connection.rollback()
+            else:
+                self.connection.commit()
+        finally:
+            self.connection.close()
+
+    def execute(self, query, params=()):
+        return self.connection.execute(query.replace("?", "%s"), params)
+
+
 def init_db():
+    if DATABASE_URL:
+        with db() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS keys(id BIGSERIAL PRIMARY KEY, name TEXT, prefix TEXT, hash TEXT UNIQUE, created TEXT, revoked INTEGER DEFAULT 0, requests INTEGER DEFAULT 0)")
+            c.execute("CREATE TABLE IF NOT EXISTS hooks(id TEXT PRIMARY KEY, key_id BIGINT, url TEXT, events TEXT, secret TEXT, created TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS deliveries(id BIGSERIAL PRIMARY KEY, hook_id TEXT, event TEXT, status INTEGER, created TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS history(id BIGSERIAL PRIMARY KEY, key_id BIGINT, user_id TEXT, kind TEXT, summary TEXT, score DOUBLE PRECISION, result TEXT, created TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS learning_progress(user_id TEXT PRIMARY KEY, points INTEGER NOT NULL DEFAULT 0, streak INTEGER NOT NULL DEFAULT 0, last_day TEXT, completed TEXT NOT NULL DEFAULT '[]', badges TEXT NOT NULL DEFAULT '[]', updated TEXT)")
+            c.execute("CREATE TABLE IF NOT EXISTS login_idioms(user_id TEXT PRIMARY KEY, idiom TEXT NOT NULL)")
+            c.execute("ALTER TABLE history ADD COLUMN IF NOT EXISTS user_id TEXT")
+        return
     with db() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS keys(id INTEGER PRIMARY KEY, name TEXT, prefix TEXT, hash TEXT UNIQUE, created TEXT, revoked INTEGER DEFAULT 0, requests INTEGER DEFAULT 0);
@@ -463,20 +498,22 @@ def run(kind, data, key_id=None, user_id=None):
     )[:120]
     with db() as c:
         cur = c.execute(
-            "INSERT INTO history(key_id,user_id,kind,summary,score,result,created) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO history(key_id,user_id,kind,summary,score,result,created) VALUES(?,?,?,?,?,?,?) RETURNING id",
             (key_id, user_id, kind, summary, score, json.dumps(result), now()),
         )
-    result["id"] = cur.lastrowid
+        result["id"] = cur.fetchone()["id"]
+    if user_id:
+        touch_daily_activity(user_id)
     fire(key_id, event, {"id": result["id"], "kind": kind, "result": result})
     return result
 
 
 def history(key_id, user_id=None):
     with db() as c:
-        rows = c.execute(
-            "SELECT id,kind,summary,score,created FROM history WHERE key_id IS ? AND user_id IS ? ORDER BY id DESC LIMIT 50",
-            (key_id, user_id),
-        ).fetchall()
+        if DATABASE_URL:
+            rows = c.execute("SELECT id,kind,summary,score,created FROM history WHERE key_id IS NOT DISTINCT FROM ? AND user_id IS NOT DISTINCT FROM ? ORDER BY id DESC LIMIT 50", (key_id, user_id)).fetchall()
+        else:
+            rows = c.execute("SELECT id,kind,summary,score,created FROM history WHERE ((key_id=? ) OR (key_id IS NULL AND ? IS NULL)) AND ((user_id=? ) OR (user_id IS NULL AND ? IS NULL)) ORDER BY id DESC LIMIT 50", (key_id, key_id, user_id, user_id)).fetchall()
     items = [dict(r) for r in rows]
     scores = [i["score"] for i in items if i["score"] is not None]
     return {
@@ -573,13 +610,42 @@ def body():
 def current_user():
     user_id = session.get("user_id")
     if not user_id:
-        raise ApiError(401, "login_required", "Sign in to continue.")
+        user_id = session.setdefault("guest_id", "guest:" + secrets.token_urlsafe(24))
     return user_id
+
+
+def touch_daily_activity(user_id):
+    day = datetime.now(timezone.utc).date()
+    today, yesterday = day.isoformat(), (day - timedelta(days=1)).isoformat()
+    with db() as c:
+        row = c.execute("SELECT streak,last_day FROM learning_progress WHERE user_id=?", (user_id,)).fetchone()
+        streak = row["streak"] if row else 0
+        last = row["last_day"] if row else None
+        if last != today:
+            streak = streak + 1 if last == yesterday else 1
+        c.execute("INSERT INTO learning_progress(user_id,streak,last_day,updated) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET streak=excluded.streak,last_day=excluded.last_day,updated=excluded.updated", (user_id, streak, today, now()))
+
+
+def save_user_activity(user_id, kind, summary, result):
+    with db() as c:
+        cur = c.execute("INSERT INTO history(key_id,user_id,kind,summary,score,result,created) VALUES(NULL,?,?,?,NULL,?,?) RETURNING id", (user_id, kind, summary[:120], json.dumps(result), now()))
+        activity_id = cur.fetchone()["id"]
+    touch_daily_activity(user_id)
+    return activity_id
 
 
 @app.get("/login")
 def login_page():
     return render_template("login.html", configured=bool(github and app.secret_key))
+
+
+@app.get("/guest")
+def guest_login():
+    session.clear()
+    session.permanent = True
+    session["guest_id"] = "guest:" + secrets.token_urlsafe(24)
+    session["csrf_token"] = secrets.token_urlsafe(32)
+    return redirect(url_for("index"))
 
 
 @app.get("/auth/login")
@@ -629,8 +695,10 @@ def auth_logout():
 
 @app.get("/")
 def index():
-    if not session.get("user_id"):
-        return redirect(url_for("login_page"))
+    if not session.get("user_id") and not session.get("guest_id"):
+        session.permanent = True
+        session["guest_id"] = "guest:" + secrets.token_urlsafe(24)
+        session["csrf_token"] = secrets.token_urlsafe(32)
     idiom = session.pop("login_idiom", None)
     return render_template("index.html", model=MODEL or "automatic (best available)", rate=RATE_LIMIT, csrf_token=session["csrf_token"], login_idiom=idiom)
 
@@ -689,7 +757,7 @@ def learn_complete():
 def dictionary_entry(phrase):
     provider_unavailable = False
     try:
-        response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(phrase), timeout=8)
+        response = requests.get("https://api.dictionaryapi.dev/api/v2/entries/en/" + requests.utils.quote(phrase, safe=""), timeout=8)
         if response.status_code == 404:
             entries = []
         else:
@@ -700,12 +768,12 @@ def dictionary_entry(phrase):
                 entries = []
         if isinstance(entries, list) and entries and isinstance(entries[0], dict):
             entry = entries[0]
-            definitions = [{"part": meaning.get("partOfSpeech", ""), "definition": item.get("definition", "")} for meaning in entry.get("meanings", []) for item in meaning.get("definitions", []) if item.get("definition")]
+            definitions = [{"part": meaning.get("partOfSpeech", ""), "definition": item.get("definition", ""), "example": item.get("example", "")} for meaning in entry.get("meanings", []) if isinstance(meaning, dict) for item in meaning.get("definitions", []) if isinstance(item, dict) and item.get("definition")]
             if definitions:
-                phonetic = next((p.get("text") for p in entry.get("phonetics", []) if p.get("text")), entry.get("phonetic", ""))
-                audio = next((p.get("audio") for p in entry.get("phonetics", []) if p.get("audio")), "")
+                phonetics = entry.get("phonetics", [])
+                phonetic = next((p.get("text") for p in phonetics if isinstance(p, dict) and p.get("text")), entry.get("phonetic", ""))
+                audio = next((p.get("audio") for p in phonetics if isinstance(p, dict) and p.get("audio")), "")
                 return {"word": phrase, "phonetic": phonetic, "audio": audio, "definitions": definitions[:8]}
-            provider_unavailable = True
     except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
         provider_unavailable = True
         app.logger.warning("Dictionary lookup failed for %s: %s", phrase, exc)
@@ -724,12 +792,13 @@ def dictionary_entry(phrase):
     except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
         provider_unavailable = True
         app.logger.warning("Fallback dictionary lookup failed for %s: %s", phrase, exc)
-    error = "Dictionary search is temporarily unavailable. Please try again." if provider_unavailable else "No dictionary entry found. Check the spelling and try again."
+    error = "Dictionary search is temporarily unavailable. Please try again." if provider_unavailable else f"No definitions found for '{phrase}'"
     return {"word": phrase, "error": error}
 
 
 @app.get("/ui/learn/dictionary")
 def learn_dictionary():
+    user_id = current_user()
     query = (request.args.get("word") or "").strip()
     phrases = [part.strip() for part in query.split(",") if part.strip()]
     valid_phrase = r"[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,5}"
@@ -737,16 +806,19 @@ def learn_dictionary():
         raise ApiError(400, "invalid_word", "Enter up to eight English words or phrases, separated by commas.")
     with ThreadPoolExecutor(max_workers=min(len(phrases), 8)) as pool:
         entries = list(pool.map(dictionary_entry, phrases))
+    save_user_activity(user_id, "dictionary", ", ".join(phrases), {"entries": entries})
     if all("error" in entry for entry in entries):
         unavailable = any("temporarily unavailable" in entry["error"] for entry in entries)
         status = 503 if unavailable else 404
         code = "dictionary_unavailable" if unavailable else "word_not_found"
-        raise ApiError(status, code, "; ".join(f"{entry['word']}: {entry['error']}" for entry in entries))
+        message = entries[0]["error"] if len(entries) == 1 else "; ".join(entry["error"] for entry in entries)
+        raise ApiError(status, code, message)
     return jsonify(entries=entries)
 
 
 @app.post("/ui/learn/translate")
 def learn_translate():
+    user_id = current_user()
     data = body()
     expected, supplied = session.get("csrf_token"), request.headers.get("X-CSRF-Token")
     if not expected or not supplied or not hmac.compare_digest(expected, supplied):
@@ -779,7 +851,9 @@ def learn_translate():
             if result.get("responseStatus") != 200 or not translated:
                 raise ValueError("Translation provider returned no translation")
             translations.append(translated)
-        return jsonify(translation=" ".join(translations))
+        translated_text = " ".join(translations)
+        save_user_activity(user_id, "translate", text.strip(), {"source": source, "translation": translated_text})
+        return jsonify(translation=translated_text)
     except (requests.RequestException, ValueError) as exc:
         app.logger.warning("Translation failed: %s", exc)
         raise ApiError(503, "translation_unavailable", "Translation is temporarily unavailable. Please try again.")
@@ -839,12 +913,13 @@ def create_key():
     raw = "sk_sw_" + secrets.token_urlsafe(32)
     with db() as c:
         cur = c.execute(
-            "INSERT INTO keys(name,prefix,hash,created) VALUES(?,?,?,?)",
+            "INSERT INTO keys(name,prefix,hash,created) VALUES(?,?,?,?) RETURNING id",
             (name, raw[:12], sha(raw), now()),
         )
+        key_id = cur.fetchone()["id"]
     return (
         jsonify(
-            id=cur.lastrowid,
+            id=key_id,
             name=name,
             api_key=raw,
             note="Store this key now. It cannot be shown again.",

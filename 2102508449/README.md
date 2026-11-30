@@ -20,11 +20,11 @@ Dictionary lookup shows pronunciation and multiple definitions using the Free Di
 
 ## How to run
 1. Install the needed packages: `pip install -r requirements.txt`
-2. Copy `.env.example` to `.env`. Set the Gemini key, `ADMIN_TOKEN`, `SESSION_SECRET`, and GitHub OAuth client ID/secret. Get a Gemini key at https://aistudio.google.com/apikey.
+2. Copy `.env.example` to `.env`. Set the Gemini key, `ADMIN_TOKEN`, `SESSION_SECRET`, and GitHub OAuth client ID/secret. For persistent data on serverless deployments, set `DATABASE_URL` to a PostgreSQL database; local development defaults to SQLite. Get a Gemini key at https://aistudio.google.com/apikey.
 3. Start the app: `python app.py`
 4. Open http://localhost:5000 in Chrome or Edge
 
 Full API details are on the "API reference" page inside the app.
 
 ## GitHub sign-in
-Create a GitHub OAuth App and set its callback URL to `https://YOUR-VERCEL-DOMAIN/auth/callback`. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` (at least 32 random bytes), and `AUTH_REDIRECT_URI` in Vercel. Set `SESSION_COOKIE_SECURE=1` in production. The browser UI and its session history require GitHub sign-in; API v1 keeps using API keys. Session rows with no account owner from before sign-in was enabled are not exposed to new accounts.
+Create a GitHub OAuth App and set its callback URL to `https://YOUR-VERCEL-DOMAIN/auth/callback`. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` (at least 32 random bytes), `AUTH_REDIRECT_URI`, and a persistent PostgreSQL `DATABASE_URL` in Vercel. Set `SESSION_COOKIE_SECURE=1` in production. Signed-in practice, lesson progress, dictionary lookups, translations, and daily streaks are stored by GitHub account ID. Guests can use the app with an isolated browser session; guest records are not merged into an account. Session rows with no account owner from before sign-in was enabled are not exposed to new accounts.
