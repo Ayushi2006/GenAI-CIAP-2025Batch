@@ -1636,7 +1636,7 @@
       `<div class="cat-sticker cat-corner">${catArt("#91b5a2", "#f4d47e")}</div>`,
       `<div class="cat-sticker cat-runner">${catArt("#d8a1ab", "#ffe0a4")}</div>`
     ].join("");
-    function scoreReaction(score) { if (score === null || score === undefined || score === "") return ""; const n = Number(score); if (!Number.isFinite(n)) return ""; const low = n < 60, high = n >= 80; if (!low && !high) return ""; const mood = low ? "low" : "high", src = low ? "https://media.tenor.com/1Z3CkhWaWbMAAAAj/cat-catmeme.gif" : "https://i.pinimg.com/originals/23/7d/26/237d26e1f1bd0e17e2cd6b8131024432.gif", alt = low ? "A black cat reacts to the score" : "A happy animated cat"; return `<div class="score-reaction ${mood}"><img src="${src}" alt="${alt}" loading="lazy"><div><strong>${low ? "Peak smooth-brain behavior." : "You’re paws-itively amazing!"}</strong></div></div>` }
+    function scoreReaction(score) { if (score === null || score === undefined || score === "") return ""; const n = Number(score); if (!Number.isFinite(n)) return ""; const low = n < 60, high = n >= 80; if (!low && !high) return ""; const mood = low ? "low" : "high", file = `${mood}-score`, alt = low ? "A black cat reacts to the score" : "A happy animated cat"; return `<div class="score-reaction ${mood}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/gifs/${file}.png"><img src="/static/gifs/${file}.gif" alt="${alt}" loading="lazy"></picture><div><strong>${low ? "Peak smooth-brain behavior." : "You’re paws-itively amazing!"}</strong></div></div>` }
 
     function rAnalyze(r) {
       const m = r.metrics || {};
