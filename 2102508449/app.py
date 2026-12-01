@@ -646,7 +646,7 @@ def body():
 def current_user():
     user_id = session.get("user_id")
     if not user_id:
-        user_id = session.setdefault("guest_id", "guest:" + secrets.token_urlsafe(24))
+        raise ApiError(401, "authentication_required", "Sign in to use Speakwell.")
     return user_id
 
 
@@ -753,15 +753,6 @@ def auth_signin():
     return jsonify(ok=True)
 
 
-@app.get("/guest")
-def guest_login():
-    session.clear()
-    session.permanent = True
-    session["guest_id"] = "guest:" + secrets.token_urlsafe(24)
-    session["csrf_token"] = secrets.token_urlsafe(32)
-    return redirect(url_for("index"))
-
-
 @app.get("/auth/login")
 def auth_login():
     if not github or not app.secret_key:
@@ -799,10 +790,8 @@ def auth_logout():
 
 @app.get("/")
 def index():
-    if not session.get("user_id") and not session.get("guest_id"):
-        session.permanent = True
-        session["guest_id"] = "guest:" + secrets.token_urlsafe(24)
-        session["csrf_token"] = secrets.token_urlsafe(32)
+    if not session.get("user_id"):
+        return redirect(url_for("login_page"))
     idiom = session.pop("login_idiom", None)
     return render_template("index.html", rate=RATE_LIMIT, csrf_token=session["csrf_token"], login_idiom=idiom)
 
