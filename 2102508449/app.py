@@ -1,4 +1,4 @@
-import os, io, re, json, time, hmac, base64, hashlib, secrets, sqlite3, tempfile, threading
+import os, io, re, html, json, time, hmac, base64, hashlib, secrets, sqlite3, tempfile, threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlparse
@@ -225,7 +225,19 @@ def _pick_model(key):
     return models
 
 
-def gemini(prompt, audio=None):
+def _parse_result(r, list_key=None):
+    try:
+        parts = r.json()["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+        result = json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip()).strip())
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+        return None
+    if isinstance(result, list) and list_key:
+        result = {list_key: result}
+    return result if isinstance(result, dict) else None
+
+
+def gemini(prompt, audio=None, list_key=None):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise ApiError(
@@ -256,7 +268,12 @@ def gemini(prompt, audio=None):
             last_attempt_was_network_error = True
             continue
         if r.status_code == 200:
-            break
+            parsed = _parse_result(r, list_key)
+            if parsed is not None:
+                return parsed
+            app.logger.warning("Gemini model %s returned an unreadable body; trying the next available model.", model)
+            r = None
+            continue
         if r.status_code in (408, 425, 429, 500, 502, 503, 504):
             saw_busy = True
             app.logger.warning("Gemini model %s returned %s; trying the next available model.", model, r.status_code)
@@ -292,16 +309,6 @@ def gemini(prompt, audio=None):
             "upstream_error",
             f"The analysis service returned status {r.status_code}.",
         )
-    try:
-        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        result = json.loads(re.sub(r"^```(?:json)?|```$", "", text.strip()).strip())
-        if isinstance(result, dict):
-            return result
-    except (KeyError, IndexError, TypeError, ValueError):
-        pass
-    raise ApiError(
-        502, "bad_upstream_response", "The analysis service returned an unreadable response."
-    )
 
 
 ROLE = "You are an expert English communication coach for non-native and native speakers. Respond with JSON only, no commentary. Scores are integers 0-100."
@@ -500,7 +507,12 @@ def fire(key_id, event, payload):
 def run(kind, data, key_id=None, user_id=None):
     validate, prompt, event = KINDS[kind]
     clean = validate(data or {})
-    result = gemini(prompt(clean))
+    result = gemini(prompt(clean), list_key="questions" if kind == "question" else None)
+    if kind == "question":
+        items = result.get("questions")
+        result["questions"] = [q for q in items if isinstance(q, dict) and isinstance(q.get("question"), str)] if isinstance(items, list) else []
+        if not result["questions"]:
+            raise ApiError(502, "bad_upstream_response", "The analysis service returned an unreadable response.")
     if kind == "analyze":
         result["metrics"] = metrics(clean["text"], clean["duration_seconds"])
     summary = (
@@ -850,6 +862,30 @@ NOT_RECOGNIZED = "This word isn’t recognized in standard English"
 VALID_PHRASE = re.compile(r"[A-Za-z][A-Za-z'-]*(?:\s+[A-Za-z][A-Za-z'-]*){0,5}")
 
 
+def gemini_dictionary(phrase):
+    prompt = (
+        ROLE + f"""
+You are a strict English dictionary. Decide whether "{phrase}" is a genuine English word, inflected form, idiom or common phrase.
+Return JSON: {{"valid":bool,"phonetic":"IPA or empty string","definitions":[{{"part":"noun, verb, adjective, idiom...","definition":"","example":""}}]}}
+Give at most 4 definitions. If it is random letters, a misspelling, or not English, set valid to false and definitions to []."""
+    )
+    try:
+        result = gemini(prompt)
+    except ApiError as exc:
+        app.logger.warning("Gemini dictionary fallback failed for %s: %s", phrase, exc.code)
+        return None
+    items = result.get("definitions")
+    if result.get("valid") is not True or not isinstance(items, list):
+        return {"word": phrase, "error": NOT_RECOGNIZED}
+    definitions = [
+        {"part": str(i.get("part") or ""), "definition": str(i["definition"]), "example": str(i.get("example") or "")}
+        for i in items if isinstance(i, dict) and isinstance(i.get("definition"), str) and i["definition"].strip()
+    ]
+    if not definitions:
+        return {"word": phrase, "error": NOT_RECOGNIZED}
+    return {"word": phrase, "phonetic": str(result.get("phonetic") or ""), "audio": "", "definitions": definitions[:6]}
+
+
 def dictionary_entry(phrase):
     if len(phrase) > 60 or not VALID_PHRASE.fullmatch(phrase):
         return {"word": phrase[:60], "error": NOT_RECOGNIZED}
@@ -883,13 +919,18 @@ def dictionary_entry(phrase):
         definitions = []
         for match in exact:
             for definition in match.get("defs", []):
-                part, separator, meaning = definition.partition(":")
-                definitions.append({"part": part if separator else "", "definition": meaning.strip() if separator else part.strip()})
+                part, separator, meaning = definition.partition("\t")
+                if not separator:
+                    part, meaning = "", definition
+                definitions.append({"part": {"n": "noun", "v": "verb", "adj": "adjective", "adv": "adverb", "u": ""}.get(part, part), "definition": meaning.strip(), "example": ""})
         if definitions:
             return {"word": phrase, "phonetic": "", "audio": "", "definitions": definitions[:8]}
     except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
         provider_unavailable = True
         app.logger.warning("Fallback dictionary lookup failed for %s: %s", phrase, exc)
+    verdict = gemini_dictionary(phrase)
+    if verdict:
+        return verdict if "error" not in verdict else {"word": phrase, "error": verdict["error"]}
     error = "Dictionary search is temporarily unavailable. Please try again." if provider_unavailable else NOT_RECOGNIZED
     return {"word": phrase, "error": error}
 
@@ -921,35 +962,49 @@ def learn_translate():
     source, target = data.get("source"), data.get("target")
     if not isinstance(text, str) or not text.strip() or len(text) > 4500 or source not in native_languages or target != "en":
         raise ApiError(400, "invalid_translation", "Speak or enter text in Bengali, Hindi, Kannada, or German and translate it into English.")
-    try:
-        chunks, current = [], ""
-        for word in text.strip().split():
-            candidate = f"{current} {word}" if current else word
-            if len(candidate.encode("utf-8")) > 450 and current:
-                chunks.append(current)
-                current = word
-            else:
-                current = candidate
-            if len(current.encode("utf-8")) > 450:
-                raise ApiError(400, "invalid_translation", "A single word is too long to translate. Please try a shorter phrase.")
-        if current:
+    chunks, current = [], ""
+    for word in text.strip().split():
+        candidate = f"{current} {word}" if current else word
+        if len(candidate.encode("utf-8")) > 450 and current:
             chunks.append(current)
+            current = word
+        else:
+            current = candidate
+        if len(current.encode("utf-8")) > 450:
+            raise ApiError(400, "invalid_translation", "A single word is too long to translate. Please try a shorter phrase.")
+    if current:
+        chunks.append(current)
 
+    translated_text = None
+    try:
         translations = []
         for chunk in chunks:
             response = requests.get("https://api.mymemory.translated.net/get", params={"q": chunk, "langpair": source + "|" + target}, timeout=12)
             response.raise_for_status()
             result = response.json()
             translated = result.get("responseData", {}).get("translatedText")
-            if result.get("responseStatus") != 200 or not translated:
+            if str(result.get("responseStatus")) != "200" or not isinstance(translated, str) or not translated.strip() or "MYMEMORY WARNING" in translated.upper():
                 raise ValueError("Translation provider returned no translation")
-            translations.append(translated)
+            translations.append(html.unescape(translated).strip())
         translated_text = " ".join(translations)
-        save_user_activity(user_id, "translate", text.strip(), {"source": source, "translation": translated_text})
-        return jsonify(translation=translated_text)
-    except (requests.RequestException, ValueError) as exc:
-        app.logger.warning("Translation failed: %s", exc)
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        app.logger.warning("MyMemory translation failed: %s", exc)
+    if translated_text is None:
+        try:
+            names = {"bn": "Bengali", "hi": "Hindi", "kn": "Kannada", "de": "German"}
+            result = gemini(ROLE + f"""
+Translate this {names[source]} text into natural English. Return JSON: {{"translation":"English text only"}}
+TEXT:
+\"\"\"{text.strip()}\"\"\"""")
+            candidate = result.get("translation")
+            if isinstance(candidate, str) and candidate.strip():
+                translated_text = candidate.strip()
+        except ApiError as exc:
+            app.logger.warning("Gemini translation fallback failed: %s", exc.code)
+    if translated_text is None:
         raise ApiError(503, "translation_unavailable", "Translation is temporarily unavailable. Please try again.")
+    save_user_activity(user_id, "translate", text.strip(), {"source": source, "translation": translated_text})
+    return jsonify(translation=translated_text)
 
 
 UPLOAD_LIMIT = 4_000_000
