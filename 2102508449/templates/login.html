@@ -42,6 +42,17 @@
           sans-serif;
         padding: 24px;
       }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background:
+          linear-gradient(rgba(255, 249, 245, 0.34), rgba(255, 249, 245, 0.34)),
+          url("https://i.pinimg.com/originals/68/68/58/686858b4f923019771d0fb28d4c2a896.gif")
+            center / cover no-repeat;
+      }
       .panel {
         width: min(100%, 440px);
         position: relative;
