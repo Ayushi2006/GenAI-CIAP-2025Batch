@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.28/dist/lenis.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link
-    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800&display=swap"
     rel="stylesheet">
   <style>
     :root {
@@ -1226,6 +1226,95 @@
         padding: 22px 18px
       }
     }
+    /* Kawaii neko theme */
+    :root {
+      --ink: #3b2d38;
+      --mut: #7d6b77;
+      --bg: #fff9f5;
+      --sf: #fff;
+      --ln: #ead8cd;
+      --ac: #ff7597;
+      --ac2: #fff0f3;
+      --bad: #a54452;
+      --ok: #24765e;
+      --lime: #ffd43b;
+      --display: "Fredoka", "Nunito", system-ui, sans-serif;
+      --body: "Nunito", system-ui, sans-serif;
+    }
+    body {
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image: radial-gradient(#f5ebe1 1.15px, transparent 1.15px);
+      background-size: 22px 22px;
+    }
+    aside {
+      background: #fff0e8;
+      color: var(--ink);
+      border-right: 2px solid var(--ln);
+    }
+    aside h1 { color: var(--ink); font-weight: 600; }
+    aside h1 span { color: var(--ac) !important; }
+    aside p { color: var(--mut); }
+    nav button { color: var(--ink); border-radius: 16px; font-weight: 700; }
+    nav button:hover, nav button.on { background: #ffb38a; color: #3b2d38; }
+    nav button.on { box-shadow: inset 0 -3px 0 #e9956d; }
+    h1, h2, h3, label, .eyebrow { color: var(--ink); font-family: var(--display); }
+    main { min-width: 0; }
+    .card, .lesson-card, .idiom-card, .celebration-card, .box, .speech-bubble,
+    .meaning-card, .result-card, .out > *, .level-tab, .level-tabs {
+      background-color: #fff;
+      border-color: var(--ln);
+      border-radius: 24px;
+    }
+    .card { border: 2px solid var(--ln); box-shadow: 0 5px 0 #ead8cd55; }
+    input, select, textarea {
+      border: 2px solid var(--ln) !important;
+      border-radius: 16px !important;
+      background: #fffdfb !important;
+      color: var(--ink) !important;
+      font: 600 15px var(--body) !important;
+    }
+    input:focus, select:focus, textarea:focus,
+    input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: none;
+      border-color: var(--ac) !important;
+      box-shadow: 0 0 0 3px rgba(255,117,151,.25);
+    }
+    .btn, button.btn {
+      color: #fff;
+      background: var(--ac);
+      border: 2px solid #d94e72;
+      border-radius: 9999px;
+      box-shadow: 0 4px 0 #d94e72;
+      font: 700 15px var(--display);
+      transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+    }
+    .btn:hover, button.btn:hover { background: #ff668c; transform: translateY(-2px); }
+    .btn:active, button.btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #d94e72; }
+    .btn:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #7ac9e8; outline-offset: 3px; }
+    .btn.sec, button.btn.sec, .level-tab { color: var(--ink); background: #ffb38a; border-color: #e9956d; box-shadow: 0 4px 0 #e9956d; }
+    .btn.sec:hover, button.btn.sec:hover { background: #ffc19f; }
+    .hint, .lead, .eyebrow { color: var(--mut); }
+    .progress-track, [role="progressbar"] { border-radius: 9999px; overflow: hidden; background: #f5ebe1; }
+    .progress-track i, [role="progressbar"] > *, .accuracy-bar, .waveform span { border-radius: 9999px; }
+    .progress-track i { background: linear-gradient(90deg, #63e6be, #a0f0d5); }
+    .badge, .points-earned, #learn-streak { color: #6b4e00; background: #ffd43b; border-radius: 9999px; }
+    .badge { transition: transform .2s ease; }
+    .badge:hover { transform: translateY(-3px) rotate(-2deg); }
+    .badge-pill { display: inline-flex; align-items: center; margin: 5px; padding: 7px 13px; color: #6b4e00; background: #ffd43b; border: 1px solid #efbd18; border-radius: 9999px; font-weight: 800; }
+    .level-tab.selected { background: #ff7597; color: #fff; border-color: #d94e72; box-shadow: 0 3px 0 #d94e72; }
+    .level-tab:active { transform: translateY(2px); }
+    .err { border-radius: 16px; }
+    pre { background: #3b2d38; border-radius: 18px; }
+    .btn:disabled::before { content: "🐾"; display: inline-block; margin-right: 7px; animation: paw-hop .55s ease-in-out infinite alternate; }
+    @keyframes paw-hop { to { transform: translateY(-4px) rotate(-12deg); } }
+    .cat-sticker { filter: drop-shadow(0 3px 4px #3b2d3820); }
+    .cat-sticker:hover { animation: neko-bounce .45s ease; }
+    @keyframes neko-bounce { 50% { transform: translateY(-7px) rotate(4deg); } }
+    .idiom-card, .celebration-card { border: 2px solid var(--ln); box-shadow: 0 12px 40px #3b2d3820; }
+    @media (max-width: 820px) {
+      aside { border-right: 0; border-bottom: 2px solid var(--ln); }
+    }
   </style>
 </head>
 
@@ -1235,7 +1324,7 @@
     aria-labelledby="idiom-title">
     <article class="idiom-card"><button class="idiom-dismiss" id="idiom-dismiss"
         aria-label="Close idiom welcome">&times;</button><img
-        src="https://i.pinimg.com/originals/8f/68/cc/8f68ccb9df25696c03b5eff9f61e5efb.gif"
+        src="/static/gifs/level-cleared.gif"
         alt="A happy little animated cat welcoming you">
       <div>
         <h2 id="idiom-title">{{ login_idiom.phrase }}</h2>
@@ -1275,7 +1364,7 @@
   <div class="celebration sad-celebration" id="wrong-answer-modal" role="dialog" aria-modal="true"
     aria-labelledby="wrong-answer-title" hidden>
     <div class="celebration-card"><img class="modal-cat"
-        src="https://images-ext-1.discordapp.net/external/X2vl9tMxJgBNsAofRlngyLYh9X3fH0QkKFO7ZCOy7Ms/https/i.pinimg.com/originals/d7/f5/87/d7f587da442a54025daf47091fe26ba0.gif?width=306&height=320"
+        src="/static/gifs/low-score.gif"
         alt="A sad cat">
       <h2 id="wrong-answer-title">Not quite yet</h2>
       <p>Take another look at the hint and give it another try.</p>
@@ -1631,10 +1720,10 @@
     const catArt = (coat, accent) => `<svg viewBox="0 0 96 92" xmlns="http://www.w3.org/2000/svg"><path d="M25 62C13 65 12 53 19 47c4-4 9-3 12 0" fill="none" stroke="${coat}" stroke-width="7" stroke-linecap="round"/><ellipse cx="49" cy="68" rx="25" ry="18" fill="${coat}"/><path d="M25 48 23 19l21 13c7-3 14-3 21 0l18-14-2 31c-2 17-13 25-28 25S27 65 25 48Z" fill="${coat}" stroke="#314238" stroke-width="2.5" stroke-linejoin="round"/><path d="m30 27 1 13 10-8zm45 0-1 13-10-8z" fill="${accent}"/><ellipse cx="39" cy="47" rx="2.8" ry="4" fill="#26352c"/><ellipse cx="61" cy="47" rx="2.8" ry="4" fill="#26352c"/><path d="m46 55 4 3 4-3m-4 3c-2 5-6 5-9 2m9-2c2 5 6 5 9 2" fill="none" stroke="#26352c" stroke-width="2" stroke-linecap="round"/><circle cx="31" cy="55" r="4" fill="${accent}" opacity=".8"/><circle cx="67" cy="55" r="4" fill="${accent}" opacity=".8"/><path class="cat-arm" d="M67 65c8-4 10-12 8-21" fill="none" stroke="${coat}" stroke-width="9" stroke-linecap="round"/><path d="M17 56 7 53m12 8-11 2m73-8 10-3m-10 9 11 2" fill="none" stroke="#526157" stroke-width="1.5" stroke-linecap="round"/></svg>`;
     const catScene = document.querySelector(".cat-scene");
     catScene.innerHTML = [
-      `<div class="cat-sticker cat-hello">${catArt("#f2a76b", "#ffe4a9")}</div>`,
-      `<div class="cat-sticker cat-peek">${catArt("#fffefa", "#efb3b4")}</div>`,
-      `<div class="cat-sticker cat-corner">${catArt("#91b5a2", "#f4d47e")}</div>`,
-      `<div class="cat-sticker cat-runner">${catArt("#d8a1ab", "#ffe0a4")}</div>`
+      `<div class="cat-sticker cat-hello">${catArt("#ffb38a", "#ff7597")}</div>`,
+      `<div class="cat-sticker cat-peek">${catArt("#fffdfb", "#ffb7c9")}</div>`,
+      `<div class="cat-sticker cat-corner">${catArt("#63e6be", "#ffd43b")}</div>`,
+      `<div class="cat-sticker cat-runner">${catArt("#ff7597", "#ffd43b")}</div>`
     ].join("");
     function scoreReaction(score) { if (score === null || score === undefined || score === "") return ""; const n = Number(score); if (!Number.isFinite(n)) return ""; const low = n < 60, high = n >= 80; if (!low && !high) return ""; const mood = low ? "low" : "high", file = `${mood}-score`, alt = low ? "A black cat reacts to the score" : "A happy animated cat"; return `<div class="score-reaction ${mood}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/static/gifs/${file}.png"><img src="/static/gifs/${file}.gif" alt="${alt}" loading="lazy"></picture><div><strong>${low ? "Peak smooth-brain behavior." : "You’re paws-itively amazing!"}</strong></div></div>` }
 

@@ -6,20 +6,20 @@
     <title>Sign in | Speakwell</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        --ink: #18221d;
-        --mut: #69756d;
-        --cream: #f3f2ec;
-        --paper: #fffefa;
-        --line: #d9ddd3;
-        --sage: #245b46;
-        --sage-light: #a5c2ad;
-        --peach: #efb3a0;
-        --ochre: #f4d47e;
+        --ink: #3b2d38;
+        --mut: #7d6b77;
+        --cream: #fff9f5;
+        --paper: #fff;
+        --line: #ead8cd;
+        --sage: #ff7597;
+        --sage-light: #63e6be;
+        --peach: #ffb38a;
+        --ochre: #ffd43b;
       }
       * {
         box-sizing: border-box;
@@ -29,17 +29,15 @@
         min-height: 100vh;
         display: grid;
         place-items: center;
-        overflow: hidden;
+        overflow-x: hidden;
+        overflow-y: auto;
         position: relative;
-        background-color: #d8dfcf;
-        background-image: url("https://i.pinimg.com/originals/1b/5d/89/1b5d89b17a4df5c1727e9ea8a47792b3.gif");
-        background-size: cover;
-        background-position: center center;
-        background-repeat: no-repeat;
-        background-attachment: fixed;
+        background-color: var(--cream);
+        background-image: radial-gradient(#f5ebe1 1.15px, transparent 1.15px);
+        background-size: 22px 22px;
         color: var(--ink);
         font:
-          16px/1.6 "Outfit",
+          16px/1.6 "Nunito",
           system-ui,
           sans-serif;
         padding: 24px;
@@ -50,9 +48,9 @@
         z-index: 2;
         padding: 54px 42px 42px;
         background: var(--paper);
-        border: 1px solid var(--line);
-        border-radius: 22px;
-        box-shadow: 0 18px 50px #26392a12;
+        border: 2px solid var(--line);
+        border-radius: 24px;
+        box-shadow: 0 12px 0 #ead8cd55, 0 18px 50px #3b2d3812;
         text-align: center;
         transition:
           transform 0.35s ease,
@@ -60,7 +58,7 @@
       }
       h1 {
         font:
-          42px "Playfair Display",
+          42px "Fredoka",
           Georgia,
           serif;
         margin: 0 0 8px;
@@ -78,7 +76,9 @@
         padding: 13px 16px;
         background: var(--sage);
         color: #fff;
-        border-radius: 10px;
+        border: 2px solid #d94e72;
+        border-radius: 9999px;
+        box-shadow: 0 4px 0 #d94e72;
         text-decoration: none;
         font-weight: 700;
         transition:
@@ -88,9 +88,9 @@
       }
       .button:hover,
       .button:focus-visible {
-        background: #194633;
+        background: #ff668c;
         transform: translateY(-2px);
-        box-shadow: 0 7px 16px #245b4626;
+        box-shadow: 0 4px 0 #d94e72;
       }
       .button:focus-visible {
         outline: 3px solid #89a933;
@@ -115,15 +115,16 @@
       #auth-form input {
         width: 100%;
         padding: 12px 14px;
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        background: #fff;
+        border: 2px solid var(--line);
+        border-radius: 16px;
+        background: #fffdfb;
         color: var(--ink);
         font: inherit;
       }
       #auth-form input:focus-visible {
-        outline: 3px solid #89a933;
-        outline-offset: 2px;
+        outline: none;
+        border-color: #ff7597;
+        box-shadow: 0 0 0 3px rgba(255, 117, 151, 0.25);
       }
       #auth-form button.button {
         width: 100%;
@@ -140,7 +141,7 @@
         margin: 0;
       }
       #auth-toggle {
-        color: var(--sage);
+        color: #d94e72;
       }
       .note.divider {
         margin: 14px 0;
@@ -489,6 +490,24 @@
           transform: none !important;
         }
       }
+      #signin {
+        color: #3b2d38;
+        background: #fffdfb;
+        border: 2px solid #e6dce5;
+        box-shadow: 0 4px 0 #e6dce5;
+      }
+      #signin:hover, #signin:focus-visible { background: #fff5f8; }
+      #auth-form button.button:active, .button:active {
+        transform: translateY(2px);
+        box-shadow: 0 2px 0 #d94e72;
+      }
+      h1 span { color: #ff7597 !important; }
+      .cat-body { fill: #fff0e8; stroke: #3b2d38; }
+      .cat-ear { fill: #ffb38a; stroke: #3b2d38; }
+      .cat-eye { fill: #3b2d38; }
+      .ambient path, .ambient ellipse { stroke: #3b2d38; }
+      .ambient .fur { fill: #ffdfca; }
+      .ambient .blush { fill: #ffb7c9; }
     </style>
   </head>
   <body>
