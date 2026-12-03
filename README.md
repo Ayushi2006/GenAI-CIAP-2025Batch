@@ -14,7 +14,7 @@ All students must upload their completed GenAI projects to the common GitHub rep
 ### 2. Clone Your Fork
 
 ```bash
-git clone https://github.com/<your-username>/GenAI-CIAP-2025Batch.git
+git clone https://github.com/<your-username>/GenAI-CIAP-2025Batch.git 
 cd GenAI-CIAP-2025Batch
 ```
 
