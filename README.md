@@ -5,7 +5,7 @@ All students must upload their completed GenAI projects to the common GitHub rep
 
 **Repository:** [GenAI-CIAP-2025Batch](https://github.com/kamathn-blr/GenAI-CIAP-2025Batch)
 
-## Submission Steps
+## Submission Steps 
 
 ### 1. Fork the Repository
 - Open the common repository.
